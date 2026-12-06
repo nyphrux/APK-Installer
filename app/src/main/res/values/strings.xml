@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">APK installer</string>
+    <string name="choose_apk">Choose APK</string>
+    <string name="choose_another">Choose another</string>
+    <string name="install">Install</string>
+    <string name="cancel">Cancel</string>
+    <string name="empty_state">Choose an APK file to see its details</string>
+    <string name="apk_icon_description">APK file</string>
+    <string name="label_file_name">File name</string>
+    <string name="label_size">Size</string>
+    <string name="label_package">Package name</string>
+    <string name="label_version_name">Version name</string>
+    <string name="label_version_code">Version code</string>
+    <string name="not_set">Not set</string>
+    <string name="installing">Installing</string>
+    <string name="permission_title">Allow installing apps</string>
+    <string name="permission_body">To install APK files, turn on \"Allow from this source\" for this app in Android settings.</string>
+    <string name="permission_button">Open settings</string>
+    <string name="error_unreadable">Couldn\'t read the selected file.</string>
+    <string name="error_invalid_apk">This file isn\'t a valid APK.</string>
+    <string name="install_success">App installed.</string>
+    <string name="install_cancelled">Installation cancelled.</string>
+    <string name="install_failed">Installation failed: %1$s</string>
+    <string name="install_failed_unknown">Installation failed.</string>
+    <string name="success_icon_description">Success</string>
+    <string name="error_icon_description">Error</string>
+</resources>
