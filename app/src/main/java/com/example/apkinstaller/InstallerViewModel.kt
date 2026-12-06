@@ -58,9 +58,26 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(canInstallPackages = installer.canRequestInstalls()) }
     }
 
+    private val _allApps = MutableStateFlow<List<FileManagerApp>?>(null)
+    /** Every launchable app, for file managers that can't be found any other way; null while loading. */
+    val allApps: StateFlow<List<FileManagerApp>?> = _allApps.asStateFlow()
+
     fun loadFileManagers() {
         viewModelScope.launch {
-            _fileManagers.value = withContext(Dispatchers.IO) { FileManagers.installed(getApplication()) }
+            val app: Application = getApplication()
+            // Fall back to the system picker if the chosen app was uninstalled.
+            val choice = settings.value.fileManager
+            if (choice is FileManagerChoice.App && !withContext(Dispatchers.IO) { FileManagers.isAvailable(app, choice) }) {
+                updateSettings { it.copy(fileManager = FileManagerChoice.SystemPicker) }
+            }
+            _fileManagers.value = withContext(Dispatchers.IO) { FileManagers.installed(app) }
+        }
+    }
+
+    fun loadAllApps() {
+        if (_allApps.value != null) return
+        viewModelScope.launch {
+            _allApps.value = withContext(Dispatchers.IO) { FileManagers.allApps(getApplication()) }
         }
     }
 

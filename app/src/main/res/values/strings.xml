@@ -72,8 +72,15 @@
     <string name="file_manager_system">System file picker</string>
     <string name="file_manager_system_summary">Android\'s built-in Files picker</string>
     <string name="file_manager_ask">Ask every time</string>
-    <string name="file_manager_ask_summary">Choose a file manager each time you pick an APK</string>
-    <string name="file_manager_none_found">No other file managers are installed.</string>
+    <string name="file_manager_ask_summary">Choose a file manager each time you tap Choose APK</string>
+    <string name="file_manager_none_found">No other file managers were found. Use Other app to choose one.</string>
+    <string name="file_manager_pick_summary">Picks a file and returns it</string>
+    <string name="file_manager_browse_summary">Opens the app. Tap an APK and choose APK installer.</string>
+    <string name="file_manager_other">Other app…</string>
+    <string name="file_manager_other_summary">Choose any app, such as a file manager that isn\'t listed</string>
+    <string name="file_manager_other_dialog_summary">The app opens when you tap Choose APK. Tap an APK in it and choose APK installer to open it here.</string>
+    <string name="search_apps">Search apps</string>
+    <string name="browse_hint">In %1$s, tap an APK and choose APK installer.</string>
     <string name="choose_file_manager">Choose APK with</string>
     <string name="settings_info_card">App info card</string>
     <string name="preview">Preview</string>

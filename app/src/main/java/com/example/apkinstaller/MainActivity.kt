@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.apkinstaller.ui.ChooseFileManagerDialog
 import com.example.apkinstaller.ui.InstallerScreen
 import com.example.apkinstaller.ui.SettingsScreen
 import com.example.apkinstaller.ui.theme.ApkInstallerTheme
@@ -46,23 +48,59 @@ class MainActivity : ComponentActivity() {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
                 val settings by viewModel.settings.collectAsStateWithLifecycle()
                 val fileManagers by viewModel.fileManagers.collectAsStateWithLifecycle()
+                val allApps by viewModel.allApps.collectAsStateWithLifecycle()
                 var showSettings by rememberSaveable { mutableStateOf(false) }
 
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
                     if (result.resultCode == Activity.RESULT_OK) result.data?.data?.let(viewModel::select)
                 }
-                val choosePicker = {
-                    val intent = FileManagers.pickerIntent(settings.fileManager, getString(R.string.choose_file_manager))
+                var askForFileManager by rememberSaveable { mutableStateOf(false) }
+
+                fun openSystemPicker() {
                     try {
-                        picker.launch(intent)
+                        picker.launch(FileManagers.systemPickerIntent())
                     } catch (e: ActivityNotFoundException) {
-                        // The chosen file manager was uninstalled, so use Android's own picker.
-                        try {
-                            picker.launch(FileManagers.systemPickerIntent())
-                        } catch (noPicker: ActivityNotFoundException) {
-                            viewModel.showMessage(UiMessage(R.string.error_no_file_manager, isError = true))
+                        viewModel.showMessage(UiMessage(R.string.error_no_file_manager, isError = true))
+                    }
+                }
+
+                fun openFileManager(choice: FileManagerChoice) {
+                    when (choice) {
+                        FileManagerChoice.SystemPicker -> openSystemPicker()
+                        FileManagerChoice.AskEveryTime -> {
+                            viewModel.loadFileManagers()
+                            askForFileManager = true
+                        }
+                        is FileManagerChoice.App -> try {
+                            if (choice.browse) {
+                                // The app comes back through the "Open with" intent filters.
+                                startActivity(FileManagers.browseIntent(choice))
+                                Toast.makeText(this, getString(R.string.browse_hint, choice.label), Toast.LENGTH_LONG).show()
+                            } else {
+                                picker.launch(FileManagers.pickIntent(choice))
+                            }
+                        } catch (e: ActivityNotFoundException) {
+                            // The chosen app was uninstalled or can't be started.
+                            openSystemPicker()
+                        } catch (e: SecurityException) {
+                            openSystemPicker()
                         }
                     }
+                }
+
+                if (askForFileManager) {
+                    ChooseFileManagerDialog(
+                        apps = fileManagers,
+                        onSystemPicker = {
+                            askForFileManager = false
+                            openSystemPicker()
+                        },
+                        onPick = { app ->
+                            askForFileManager = false
+                            openFileManager(app.choice)
+                        },
+                        onDismiss = { askForFileManager = false },
+                    )
                 }
 
                 BackHandler(enabled = showSettings) { showSettings = false }
@@ -83,6 +121,8 @@ class MainActivity : ComponentActivity() {
                         SettingsScreen(
                             settings = settings,
                             fileManagers = fileManagers,
+                            allApps = allApps,
+                            onLoadAllApps = viewModel::loadAllApps,
                             onBack = { showSettings = false },
                             onUpdate = viewModel::updateSettings,
                         )
@@ -90,7 +130,7 @@ class MainActivity : ComponentActivity() {
                         InstallerScreen(
                             state = state,
                             cardSettings = settings.infoCard,
-                            onChooseApk = choosePicker,
+                            onChooseApk = { openFileManager(settings.fileManager) },
                             onInstall = viewModel::install,
                             onCancel = viewModel::cancelInstall,
                             onDismissResult = viewModel::dismissResult,
@@ -110,6 +150,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    // The activity is single-task, so an APK opened from a file manager arrives here.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.apkUri()?.let(viewModel::select)
     }
 
     override fun onResume() {

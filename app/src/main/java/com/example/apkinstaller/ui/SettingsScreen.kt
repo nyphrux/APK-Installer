@@ -5,7 +5,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -38,11 +36,18 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.graphics.drawable.toBitmap
+import android.graphics.Bitmap
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -64,6 +69,8 @@ import java.io.File
 fun SettingsScreen(
     settings: AppSettings,
     fileManagers: List<FileManagerApp>?,
+    allApps: List<FileManagerApp>?,
+    onLoadAllApps: () -> Unit,
     onBack: () -> Unit,
     onUpdate: ((AppSettings) -> AppSettings) -> Unit,
 ) {
@@ -72,11 +79,21 @@ fun SettingsScreen(
     fun updateCard(transform: (InfoCardSettings) -> InfoCardSettings) =
         onUpdate { it.copy(infoCard = transform(it.infoCard)) }
 
-    // A file manager that was uninstalled falls back to the system picker.
-    val selected = settings.fileManager.let { choice ->
-        if (choice is FileManagerChoice.App && fileManagers != null &&
-            fileManagers.none { it.packageName == choice.packageName && it.activityName == choice.activityName }
-        ) FileManagerChoice.SystemPicker else choice
+    val selected = settings.fileManager
+    // An app chosen with "Other app" that isn't in the detected list still gets its own row.
+    val customChoice = (selected as? FileManagerChoice.App)
+        ?.takeIf { choice -> fileManagers != null && fileManagers.none { choice.isSameApp(it.choice) } }
+    var showAllApps by rememberSaveable { mutableStateOf(false) }
+    if (showAllApps) {
+        LaunchedEffect(Unit) { onLoadAllApps() }
+        AllAppsDialog(
+            apps = allApps,
+            onPick = { app ->
+                onUpdate { it.copy(fileManager = app.choice) }
+                showAllApps = false
+            },
+            onDismiss = { showAllApps = false },
+        )
     }
 
     Scaffold(
@@ -130,7 +147,7 @@ fun SettingsScreen(
                         apps == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(Modifier.size(32.dp))
                         }
-                        apps.isEmpty() -> Text(
+                        apps.isEmpty() && customChoice == null -> Text(
                             text = stringResource(R.string.file_manager_none_found),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -138,18 +155,37 @@ fun SettingsScreen(
                         )
                         else -> Column(Modifier.selectableGroup()) {
                             apps.forEach { app ->
-                                val choice = FileManagerChoice.App(app.packageName, app.activityName)
                                 RadioRow(
                                     title = app.label,
-                                    subtitle = app.packageName,
-                                    selected = selected == choice,
-                                    onSelect = { onUpdate { it.copy(fileManager = choice) } },
-                                    leading = { FileManagerIcon(app) },
+                                    subtitle = browseHint(app),
+                                    selected = app.choice.isSameApp(selected),
+                                    onSelect = { onUpdate { it.copy(fileManager = app.choice) } },
+                                    leading = { FileManagerIcon(app.icon) },
                                 )
                             }
                         }
                     }
                 }
+            }
+            if (customChoice != null) {
+                item {
+                    RadioRow(
+                        title = customChoice.label.ifEmpty { customChoice.packageName },
+                        subtitle = stringResource(R.string.file_manager_browse_summary),
+                        selected = true,
+                        onSelect = {},
+                        leading = { FileManagerIcon(rememberAppIcon(customChoice.packageName)) },
+                    )
+                }
+            }
+            item {
+                SettingRow(
+                    title = stringResource(R.string.file_manager_other),
+                    subtitle = stringResource(R.string.file_manager_other_summary),
+                    leading = { FileManagerIcon(null) },
+                    trailing = {},
+                    modifier = Modifier.clickable(role = Role.Button) { showAllApps = true },
+                )
             }
 
             item { SectionHeader(R.string.settings_info_card) }
@@ -264,12 +300,10 @@ private fun SettingRow(
 }
 
 @Composable
-private fun FileManagerIcon(app: FileManagerApp) {
-    val image = remember(app.icon) { app.icon?.asImageBitmap() }
-    if (image != null) {
-        Image(image, contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
-    } else {
-        Icon(painterResource(R.drawable.ic_folder), contentDescription = null, modifier = Modifier.size(40.dp))
+private fun rememberAppIcon(packageName: String): Bitmap? {
+    val context = LocalContext.current
+    return remember(packageName) {
+        runCatching { context.packageManager.getApplicationIcon(packageName).toBitmap(96, 96) }.getOrNull()
     }
 }
 

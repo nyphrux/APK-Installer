@@ -14,8 +14,19 @@ sealed interface FileManagerChoice {
     /** Show Android's app chooser with every file manager that can pick a file. */
     data object AskEveryTime : FileManagerChoice
 
-    /** A specific installed file manager. */
-    data class App(val packageName: String, val activityName: String) : FileManagerChoice
+    /**
+     * A specific installed app. With [browse], the app is opened and the user opens an APK from it;
+     * otherwise it's asked to pick a file and return it. [label] is kept to show in settings.
+     */
+    data class App(
+        val packageName: String,
+        val activityName: String,
+        val browse: Boolean = false,
+        val label: String = "",
+    ) : FileManagerChoice {
+        fun isSameApp(other: FileManagerChoice): Boolean =
+            other is App && other.packageName == packageName && other.activityName == activityName
+    }
 }
 
 enum class CardLayout { Detailed, Compact }
@@ -73,6 +84,7 @@ class SettingsRepository(context: Context) {
         val card = settings.infoCard
         prefs.edit {
             putString(KEY_FILE_MANAGER, encodeFileManager(settings.fileManager))
+            putString(KEY_FILE_MANAGER_LABEL, (settings.fileManager as? FileManagerChoice.App)?.label)
             putString(KEY_LAYOUT, card.layout.name)
             putBoolean(KEY_ICON, card.showIcon)
             putBoolean(KEY_STATUS, card.showInstallStatus)
@@ -88,20 +100,27 @@ class SettingsRepository(context: Context) {
     private fun encodeFileManager(choice: FileManagerChoice): String = when (choice) {
         FileManagerChoice.SystemPicker -> "system"
         FileManagerChoice.AskEveryTime -> "ask"
-        is FileManagerChoice.App -> "app:${choice.packageName}/${choice.activityName}"
+        is FileManagerChoice.App ->
+            "${if (choice.browse) "browse" else "app"}:${choice.packageName}/${choice.activityName}"
     }
 
     private fun decodeFileManager(value: String?): FileManagerChoice = when {
         value == "ask" -> FileManagerChoice.AskEveryTime
-        value != null && value.startsWith("app:") -> {
-            val parts = value.removePrefix("app:").split('/', limit = 2)
-            if (parts.size == 2) FileManagerChoice.App(parts[0], parts[1]) else FileManagerChoice.SystemPicker
+        value != null && (value.startsWith("app:") || value.startsWith("browse:")) -> {
+            val browse = value.startsWith("browse:")
+            val parts = value.substringAfter(':').split('/', limit = 2)
+            if (parts.size == 2) {
+                FileManagerChoice.App(parts[0], parts[1], browse, prefs.getString(KEY_FILE_MANAGER_LABEL, null).orEmpty())
+            } else {
+                FileManagerChoice.SystemPicker
+            }
         }
         else -> FileManagerChoice.SystemPicker
     }
 
     private companion object {
         const val KEY_FILE_MANAGER = "file_manager"
+        const val KEY_FILE_MANAGER_LABEL = "file_manager_label"
         const val KEY_LAYOUT = "card_layout"
         const val KEY_ICON = "card_icon"
         const val KEY_STATUS = "card_install_status"
