@@ -33,7 +33,8 @@ Output: `app/build/outputs/apk/debug/app-debug.apk`. The Gradle wrapper download
 
 ## What was verified
 - XML resources and the version catalog parse.
-- **Not verified:** the code was not compiled, run in an emulator, or tested on a physical Pixel. No Android SDK was available where the project was written. The first GitHub Actions run is the first compile.
+- `./gradlew assembleDebug` succeeds on GitHub Actions with no Kotlin compiler warnings.
+- **Not verified:** the app was not run in an emulator or tested on a physical Pixel.
 - Dependency versions were taken from release notes and Maven listings as of December 2026: AGP 9.5.2, Kotlin 2.4.21, Compose BOM 2026.11.01, compileSdk 37.1, targetSdk 37. If the build can't resolve one of them, change it in `gradle/libs.versions.toml`.
 
 ## Notes
