@@ -5,7 +5,10 @@ plugins {
 
 android {
     namespace = "com.example.apkinstaller"
-    compileSdk = 37
+    // Compose 1.13 requires compiling against Android 17 QPR1 (API 37.1).
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.example.apkinstaller"

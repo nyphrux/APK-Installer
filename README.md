@@ -12,7 +12,7 @@ Every push runs `.github/workflows/build.yml`. To get the APK, open the **Action
 ### Locally
 You need:
 - JDK 17 or later (21 recommended)
-- Android SDK with platform 37, either from Android Studio or command-line tools. Set `ANDROID_HOME`, or add `sdk.dir=...` to `local.properties`.
+- Android SDK with platform 37.1, either from Android Studio or command-line tools. Set `ANDROID_HOME`, or add `sdk.dir=...` to `local.properties`.
 
 ```sh
 ./gradlew assembleDebug        # Windows: gradlew.bat assembleDebug
@@ -34,7 +34,7 @@ Output: `app/build/outputs/apk/debug/app-debug.apk`. The Gradle wrapper download
 ## What was verified
 - XML resources and the version catalog parse.
 - **Not verified:** the code was not compiled, run in an emulator, or tested on a physical Pixel. No Android SDK was available where the project was written. The first GitHub Actions run is the first compile.
-- Dependency versions were taken from release notes and Maven listings as of December 2026: AGP 9.5.2, Kotlin 2.4.21, Compose BOM 2026.11.01, compileSdk/targetSdk 37. If the build can't resolve one of them, change it in `gradle/libs.versions.toml`.
+- Dependency versions were taken from release notes and Maven listings as of December 2026: AGP 9.5.2, Kotlin 2.4.21, Compose BOM 2026.11.01, compileSdk 37.1, targetSdk 37. If the build can't resolve one of them, change it in `gradle/libs.versions.toml`.
 
 ## Notes
 - The app needs only `REQUEST_INSTALL_PACKAGES`. It has no network or storage permissions and keeps no state beyond the current selection.
