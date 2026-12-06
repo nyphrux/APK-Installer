@@ -2,6 +2,7 @@ package com.example.apkinstaller.ui
 
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,6 +70,7 @@ fun SettingsScreen(
     onUpdate: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val uriHandler = LocalUriHandler.current
     val card = settings.infoCard
     fun updateCard(transform: (InfoCardSettings) -> InfoCardSettings) =
         onUpdate { it.copy(infoCard = transform(it.infoCard)) }
@@ -113,10 +116,47 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(Dimens.SectionGap + 8.dp),
         ) {
             SettingsGroup(
+                title = stringResource(R.string.settings_info_card),
+                icon = R.drawable.ic_apk,
+                summary = stringResource(R.string.settings_info_card_summary),
+                enterIndex = 0,
+            ) {
+                row { shape ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .background(groupRowColor())
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.preview),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        AppInfoCard(apk = rememberSampleApk(), settings = card, elevated = true)
+                        LayoutPicker(card.layout) { layout -> updateCard { it.copy(layout = layout) } }
+                    }
+                }
+                cardToggles.forEach { toggle ->
+                    row { shape ->
+                        SwitchRow(
+                            shape = shape,
+                            title = stringResource(toggle.title),
+                            subtitle = toggle.subtitle?.let { stringResource(it) },
+                            checked = toggle.get(card),
+                            onCheckedChange = { checked -> updateCard { toggle.set(it, checked) } },
+                        )
+                    }
+                }
+            }
+
+            SettingsGroup(
                 title = stringResource(R.string.settings_file_manager),
                 icon = R.drawable.ic_folder,
                 summary = stringResource(R.string.settings_file_manager_summary),
-                enterIndex = 0,
+                enterIndex = 4,
             ) {
                 row { shape ->
                     RadioRow(
@@ -195,37 +235,35 @@ fun SettingsScreen(
             }
 
             SettingsGroup(
-                title = stringResource(R.string.settings_info_card),
-                icon = R.drawable.ic_apk,
-                summary = stringResource(R.string.settings_info_card_summary),
-                enterIndex = 4,
+                title = stringResource(R.string.settings_repository),
+                icon = R.drawable.ic_code,
+                summary = stringResource(R.string.settings_repository_summary),
+                enterIndex = 8,
             ) {
-                row { shape ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(shape)
-                            .background(groupRowColor())
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.preview),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        AppInfoCard(apk = rememberSampleApk(), settings = card, elevated = true)
-                        LayoutPicker(card.layout) { layout -> updateCard { it.copy(layout = layout) } }
-                    }
-                }
-                cardToggles.forEach { toggle ->
+                repositoryLinks.forEach { link ->
                     row { shape ->
-                        SwitchRow(
+                        SettingRow(
+                            title = stringResource(link.title),
+                            subtitle = stringResource(link.subtitle),
                             shape = shape,
-                            title = stringResource(toggle.title),
-                            subtitle = toggle.subtitle?.let { stringResource(it) },
-                            checked = toggle.get(card),
-                            onCheckedChange = { checked -> updateCard { toggle.set(it, checked) } },
+                            modifier = Modifier.clickable(role = Role.Button) {
+                                runCatching { uriHandler.openUri(REPOSITORY_URL + link.path) }
+                            },
+                            leading = {
+                                Icon(
+                                    painter = painterResource(link.icon),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                            trailing = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_open_in_new),
+                                    contentDescription = stringResource(R.string.opens_in_browser),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            },
                         )
                     }
                 }
@@ -234,7 +272,7 @@ fun SettingsScreen(
             SettingsGroup(
                 title = stringResource(R.string.settings_about),
                 icon = R.drawable.ic_info,
-                enterIndex = 8,
+                enterIndex = 10,
             ) {
                 row { shape ->
                     SettingRow(
@@ -247,6 +285,21 @@ fun SettingsScreen(
         }
     }
 }
+
+private const val REPOSITORY_URL = "https://github.com/nyphrux/APK-Installer"
+
+private class RepositoryLink(
+    @StringRes val title: Int,
+    @StringRes val subtitle: Int,
+    @DrawableRes val icon: Int,
+    val path: String,
+)
+
+private val repositoryLinks = listOf(
+    RepositoryLink(R.string.repository_source, R.string.repository_source_summary, R.drawable.ic_code, ""),
+    RepositoryLink(R.string.repository_releases, R.string.repository_releases_summary, R.drawable.ic_apk, "/releases"),
+    RepositoryLink(R.string.repository_issues, R.string.repository_issues_summary, R.drawable.ic_info, "/issues"),
+)
 
 private class CardToggle(
     @StringRes val title: Int,

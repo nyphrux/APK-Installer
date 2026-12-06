@@ -178,14 +178,6 @@ private fun IconWithRing(apk: ApkDetails, stage: Stage, progress: Float?) {
     val colors = MaterialTheme.colorScheme
     val busy = stage == Stage.Preparing || stage == Stage.Confirming || stage == Stage.Installing
 
-    // A gentle breathing motion while the install runs.
-    val transition = rememberInfiniteTransition(label = "pulse")
-    val pulse by transition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.04f,
-        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "pulse",
-    )
     val restingScale by animateFloatAsState(if (busy) 0.92f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "rest")
 
     // A pop on success and a shake on failure.
@@ -265,7 +257,7 @@ private fun IconWithRing(apk: ApkDetails, stage: Stage, progress: Float?) {
             icon = apk.icon,
             size = 96.dp,
             modifier = Modifier.graphicsLayer {
-                val scale = (if (busy) pulse else 1f) * restingScale * pop.value
+                val scale = restingScale * pop.value
                 scaleX = scale
                 scaleY = scale
                 translationX = shake.value * density

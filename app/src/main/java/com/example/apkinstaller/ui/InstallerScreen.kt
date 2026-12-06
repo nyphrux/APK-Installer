@@ -205,20 +205,6 @@ private fun SettingsButton(onClick: () -> Unit) {
 
 @Composable
 private fun EmptyState(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "empty")
-    val float by transition.animateFloat(
-        initialValue = -5f,
-        targetValue = 5f,
-        animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "float",
-    )
-    // Two rings that spread out from the icon, half a cycle apart.
-    val ripple by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing)),
-        label = "ripple",
-    )
     val colors = MaterialTheme.colorScheme
 
     Column(
@@ -227,36 +213,19 @@ private fun EmptyState(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         EnterAnimated(0) {
-            Box(Modifier.size(176.dp), contentAlignment = Alignment.Center) {
-                for (offset in listOf(0f, 0.5f)) {
-                    Box(
-                        Modifier
-                            .size(112.dp)
-                            .graphicsLayer {
-                                val t = (ripple + offset) % 1f
-                                scaleX = 1f + t * 0.55f
-                                scaleY = 1f + t * 0.55f
-                                alpha = (1f - t) * 0.5f
-                            }
-                            .clip(CircleShape)
-                            .background(colors.primaryContainer)
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(112.dp)
-                        .graphicsLayer { translationY = float * density }
-                        .clip(CircleShape)
-                        .background(colors.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_apk),
-                        contentDescription = stringResource(R.string.apk_icon_description),
-                        modifier = Modifier.size(56.dp),
-                        tint = colors.onPrimaryContainer,
-                    )
-                }
+            Box(
+                modifier = Modifier
+                    .size(112.dp)
+                    .clip(CircleShape)
+                    .background(colors.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_apk),
+                    contentDescription = stringResource(R.string.apk_icon_description),
+                    modifier = Modifier.size(56.dp),
+                    tint = colors.onPrimaryContainer,
+                )
             }
         }
         EnterAnimated(1) {
