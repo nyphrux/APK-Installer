@@ -12,7 +12,6 @@
     <string name="label_version_name">Version name</string>
     <string name="label_version_code">Version code</string>
     <string name="not_set">Not set</string>
-    <string name="installing">Installing</string>
     <string name="permission_title">Allow installing apps</string>
     <string name="permission_body">To install APK files, turn on \"Allow from this source\" for this app in Android settings.</string>
     <string name="permission_button">Open settings</string>
@@ -24,4 +23,67 @@
     <string name="install_failed_unknown">Installation failed.</string>
     <string name="success_icon_description">Success</string>
     <string name="error_icon_description">Error</string>
+    <string name="update">Update</string>
+    <string name="done">Done</string>
+    <string name="back">Back</string>
+    <string name="open_app">Open</string>
+    <string name="try_again">Try again</string>
+    <string name="expand">Show</string>
+    <string name="collapse">Hide</string>
+    <string name="reading_apk">Reading APK</string>
+    <string name="percent">%1$d%%</string>
+    <string name="error_no_file_manager">No file manager is available to choose a file.</string>
+
+    <!-- App info card -->
+    <string name="label_sdk">Android API level</string>
+    <string name="sdk_range">Min %1$d · Target %2$d</string>
+    <string name="sdk_min_only">Min %1$d</string>
+    <string name="sdk_target_only">Target %1$d</string>
+    <string name="label_installed_version">Installed version</string>
+    <string name="installed_version_value">%1$s (%2$d)</string>
+    <string name="status_new">New install</string>
+    <string name="status_update">Update · %1$s → %2$s</string>
+    <string name="status_reinstall">Same version installed</string>
+    <string name="status_downgrade">Downgrade · %1$s → %2$s</string>
+    <string name="compact_version">v%1$s</string>
+    <string name="permissions_none">No permissions requested</string>
+    <plurals name="permissions_count">
+        <item quantity="one">%1$d permission</item>
+        <item quantity="other">%1$d permissions</item>
+    </plurals>
+
+    <!-- Install progress -->
+    <string name="stage_preparing">Preparing</string>
+    <string name="stage_confirming">Waiting for your confirmation</string>
+    <string name="stage_confirming_detail">Review the app on Android\'s screen and confirm.</string>
+    <string name="stage_installing">Installing</string>
+    <string name="stage_installing_detail">This can take a moment.</string>
+    <string name="stage_success">Installed</string>
+    <string name="stage_success_detail">Version %1$s is ready to use.</string>
+    <string name="stage_failure">Couldn\'t install</string>
+    <string name="step_prepare">Prepare</string>
+    <string name="step_confirm">Confirm</string>
+    <string name="step_install">Install</string>
+
+    <!-- Settings -->
+    <string name="settings">Settings</string>
+    <string name="settings_file_manager">File manager</string>
+    <string name="settings_file_manager_summary">The app that opens when you tap Choose APK.</string>
+    <string name="file_manager_system">System file picker</string>
+    <string name="file_manager_system_summary">Android\'s built-in Files picker</string>
+    <string name="file_manager_ask">Ask every time</string>
+    <string name="file_manager_ask_summary">Choose a file manager each time you pick an APK</string>
+    <string name="file_manager_none_found">No other file managers are installed.</string>
+    <string name="choose_file_manager">Choose APK with</string>
+    <string name="settings_info_card">App info card</string>
+    <string name="preview">Preview</string>
+    <string name="layout_detailed">Detailed</string>
+    <string name="layout_compact">Compact</string>
+    <string name="card_show_icon">App icon</string>
+    <string name="card_show_status">Install status</string>
+    <string name="card_show_status_summary">New install, update or downgrade, compared with the installed version</string>
+    <string name="card_show_version">Version</string>
+    <string name="card_show_sdk_summary">Minimum and target Android API levels</string>
+    <string name="card_show_permissions">Permissions</string>
+    <string name="sample_app_name">Example app</string>
 </resources>

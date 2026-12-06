@@ -1,0 +1,115 @@
+package com.example.apkinstaller
+
+import android.content.Context
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** Which app opens when the user taps "Choose APK". */
+sealed interface FileManagerChoice {
+    /** Android's built-in document picker (the Files app). */
+    data object SystemPicker : FileManagerChoice
+
+    /** Show Android's app chooser with every file manager that can pick a file. */
+    data object AskEveryTime : FileManagerChoice
+
+    /** A specific installed file manager. */
+    data class App(val packageName: String, val activityName: String) : FileManagerChoice
+}
+
+enum class CardLayout { Detailed, Compact }
+
+/** What the app info card shows about the selected APK. */
+data class InfoCardSettings(
+    val layout: CardLayout = CardLayout.Detailed,
+    val showIcon: Boolean = true,
+    val showInstallStatus: Boolean = true,
+    val showFileName: Boolean = true,
+    val showSize: Boolean = true,
+    val showPackageName: Boolean = true,
+    val showVersion: Boolean = true,
+    val showSdk: Boolean = true,
+    val showPermissions: Boolean = false,
+)
+
+data class AppSettings(
+    val fileManager: FileManagerChoice = FileManagerChoice.SystemPicker,
+    val infoCard: InfoCardSettings = InfoCardSettings(),
+)
+
+class SettingsRepository(context: Context) {
+
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val _settings = MutableStateFlow(load())
+    val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    fun update(transform: (AppSettings) -> AppSettings) {
+        val updated = transform(_settings.value)
+        save(updated)
+        _settings.value = updated
+    }
+
+    private fun load(): AppSettings {
+        val defaults = InfoCardSettings()
+        return AppSettings(
+            fileManager = decodeFileManager(prefs.getString(KEY_FILE_MANAGER, null)),
+            infoCard = InfoCardSettings(
+                layout = CardLayout.entries.firstOrNull { it.name == prefs.getString(KEY_LAYOUT, null) }
+                    ?: defaults.layout,
+                showIcon = prefs.getBoolean(KEY_ICON, defaults.showIcon),
+                showInstallStatus = prefs.getBoolean(KEY_STATUS, defaults.showInstallStatus),
+                showFileName = prefs.getBoolean(KEY_FILE_NAME, defaults.showFileName),
+                showSize = prefs.getBoolean(KEY_SIZE, defaults.showSize),
+                showPackageName = prefs.getBoolean(KEY_PACKAGE, defaults.showPackageName),
+                showVersion = prefs.getBoolean(KEY_VERSION, defaults.showVersion),
+                showSdk = prefs.getBoolean(KEY_SDK, defaults.showSdk),
+                showPermissions = prefs.getBoolean(KEY_PERMISSIONS, defaults.showPermissions),
+            ),
+        )
+    }
+
+    private fun save(settings: AppSettings) {
+        val card = settings.infoCard
+        prefs.edit {
+            putString(KEY_FILE_MANAGER, encodeFileManager(settings.fileManager))
+            putString(KEY_LAYOUT, card.layout.name)
+            putBoolean(KEY_ICON, card.showIcon)
+            putBoolean(KEY_STATUS, card.showInstallStatus)
+            putBoolean(KEY_FILE_NAME, card.showFileName)
+            putBoolean(KEY_SIZE, card.showSize)
+            putBoolean(KEY_PACKAGE, card.showPackageName)
+            putBoolean(KEY_VERSION, card.showVersion)
+            putBoolean(KEY_SDK, card.showSdk)
+            putBoolean(KEY_PERMISSIONS, card.showPermissions)
+        }
+    }
+
+    private fun encodeFileManager(choice: FileManagerChoice): String = when (choice) {
+        FileManagerChoice.SystemPicker -> "system"
+        FileManagerChoice.AskEveryTime -> "ask"
+        is FileManagerChoice.App -> "app:${choice.packageName}/${choice.activityName}"
+    }
+
+    private fun decodeFileManager(value: String?): FileManagerChoice = when {
+        value == "ask" -> FileManagerChoice.AskEveryTime
+        value != null && value.startsWith("app:") -> {
+            val parts = value.removePrefix("app:").split('/', limit = 2)
+            if (parts.size == 2) FileManagerChoice.App(parts[0], parts[1]) else FileManagerChoice.SystemPicker
+        }
+        else -> FileManagerChoice.SystemPicker
+    }
+
+    private companion object {
+        const val KEY_FILE_MANAGER = "file_manager"
+        const val KEY_LAYOUT = "card_layout"
+        const val KEY_ICON = "card_icon"
+        const val KEY_STATUS = "card_install_status"
+        const val KEY_FILE_NAME = "card_file_name"
+        const val KEY_SIZE = "card_size"
+        const val KEY_PACKAGE = "card_package"
+        const val KEY_VERSION = "card_version"
+        const val KEY_SDK = "card_sdk"
+        const val KEY_PERMISSIONS = "card_permissions"
+    }
+}

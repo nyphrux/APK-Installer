@@ -1,24 +1,36 @@
 package com.example.apkinstaller
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.apkinstaller.ui.InstallerScreen
+import com.example.apkinstaller.ui.SettingsScreen
 import com.example.apkinstaller.ui.theme.ApkInstallerTheme
-
-// Some file managers report APKs as generic binary files.
-private val APK_MIME_TYPES = arrayOf("application/vnd.android.package-archive", "application/octet-stream")
 
 class MainActivity : ComponentActivity() {
 
@@ -32,20 +44,70 @@ class MainActivity : ComponentActivity() {
         setContent {
             ApkInstallerTheme {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
-                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    uri?.let(viewModel::select)
+                val settings by viewModel.settings.collectAsStateWithLifecycle()
+                val fileManagers by viewModel.fileManagers.collectAsStateWithLifecycle()
+                var showSettings by rememberSaveable { mutableStateOf(false) }
+
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+                    if (result.resultCode == Activity.RESULT_OK) result.data?.data?.let(viewModel::select)
                 }
-                InstallerScreen(
-                    state = state,
-                    onChooseApk = { picker.launch(APK_MIME_TYPES) },
-                    onInstall = viewModel::install,
-                    onCancel = viewModel::cancelInstall,
-                    onOpenSettings = {
-                        startActivity(
-                            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:$packageName".toUri())
-                        )
+                val choosePicker = {
+                    val intent = FileManagers.pickerIntent(settings.fileManager, getString(R.string.choose_file_manager))
+                    try {
+                        picker.launch(intent)
+                    } catch (e: ActivityNotFoundException) {
+                        // The chosen file manager was uninstalled, so use Android's own picker.
+                        try {
+                            picker.launch(FileManagers.systemPickerIntent())
+                        } catch (noPicker: ActivityNotFoundException) {
+                            viewModel.showMessage(UiMessage(R.string.error_no_file_manager, isError = true))
+                        }
+                    }
+                }
+
+                BackHandler(enabled = showSettings) { showSettings = false }
+                LaunchedEffect(showSettings) {
+                    if (showSettings) viewModel.loadFileManagers()
+                }
+
+                AnimatedContent(
+                    targetState = showSettings,
+                    transitionSpec = {
+                        val direction = if (targetState) 1 else -1
+                        (slideInHorizontally(tween(320)) { width -> direction * width / 4 } + fadeIn(tween(320)))
+                            .togetherWith(slideOutHorizontally(tween(320)) { width -> -direction * width / 4 } + fadeOut(tween(200)))
                     },
-                )
+                    label = "screen",
+                ) { settingsVisible ->
+                    if (settingsVisible) {
+                        SettingsScreen(
+                            settings = settings,
+                            fileManagers = fileManagers,
+                            onBack = { showSettings = false },
+                            onUpdate = viewModel::updateSettings,
+                        )
+                    } else {
+                        InstallerScreen(
+                            state = state,
+                            cardSettings = settings.infoCard,
+                            onChooseApk = choosePicker,
+                            onInstall = viewModel::install,
+                            onCancel = viewModel::cancelInstall,
+                            onDismissResult = viewModel::dismissResult,
+                            onOpenApp = {
+                                viewModel.launchIntentForInstalledApp()?.let { launch ->
+                                    runCatching { startActivity(launch) }
+                                }
+                            },
+                            onOpenSettings = { showSettings = true },
+                            onOpenInstallSettings = {
+                                startActivity(
+                                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:$packageName".toUri())
+                                )
+                            },
+                        )
+                    }
+                }
             }
         }
     }

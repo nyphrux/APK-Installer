@@ -1,0 +1,296 @@
+package com.example.apkinstaller.ui
+
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.example.apkinstaller.ApkDetails
+import com.example.apkinstaller.AppSettings
+import com.example.apkinstaller.CardLayout
+import com.example.apkinstaller.FileManagerApp
+import com.example.apkinstaller.FileManagerChoice
+import com.example.apkinstaller.InfoCardSettings
+import com.example.apkinstaller.InstalledVersion
+import com.example.apkinstaller.R
+import android.net.Uri
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    settings: AppSettings,
+    fileManagers: List<FileManagerApp>?,
+    onBack: () -> Unit,
+    onUpdate: ((AppSettings) -> AppSettings) -> Unit,
+) {
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val card = settings.infoCard
+    fun updateCard(transform: (InfoCardSettings) -> InfoCardSettings) =
+        onUpdate { it.copy(infoCard = transform(it.infoCard)) }
+
+    // A file manager that was uninstalled falls back to the system picker.
+    val selected = settings.fileManager.let { choice ->
+        if (choice is FileManagerChoice.App && fileManagers != null &&
+            fileManagers.none { it.packageName == choice.packageName && it.activityName == choice.activityName }
+        ) FileManagerChoice.SystemPicker else choice
+    }
+
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            LargeTopAppBar(
+                title = { Text(stringResource(R.string.settings)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
+                    }
+                },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+    ) { innerPadding ->
+        LazyColumn(Modifier.fillMaxSize().padding(innerPadding)) {
+            item { SectionHeader(R.string.settings_file_manager) }
+            item {
+                Text(
+                    text = stringResource(R.string.settings_file_manager_summary),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
+                )
+            }
+            item {
+                Column(Modifier.selectableGroup()) {
+                    RadioRow(
+                        title = stringResource(R.string.file_manager_system),
+                        subtitle = stringResource(R.string.file_manager_system_summary),
+                        selected = selected == FileManagerChoice.SystemPicker,
+                        onSelect = { onUpdate { it.copy(fileManager = FileManagerChoice.SystemPicker) } },
+                    )
+                    RadioRow(
+                        title = stringResource(R.string.file_manager_ask),
+                        subtitle = stringResource(R.string.file_manager_ask_summary),
+                        selected = selected == FileManagerChoice.AskEveryTime,
+                        onSelect = { onUpdate { it.copy(fileManager = FileManagerChoice.AskEveryTime) } },
+                    )
+                }
+            }
+            item {
+                AnimatedContent(
+                    targetState = fileManagers,
+                    transitionSpec = { fadeIn().togetherWith(fadeOut()) },
+                    contentKey = { it == null },
+                    label = "fileManagers",
+                ) { apps ->
+                    when {
+                        apps == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(32.dp))
+                        }
+                        apps.isEmpty() -> Text(
+                            text = stringResource(R.string.file_manager_none_found),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                        else -> Column(Modifier.selectableGroup()) {
+                            apps.forEach { app ->
+                                val choice = FileManagerChoice.App(app.packageName, app.activityName)
+                                RadioRow(
+                                    title = app.label,
+                                    subtitle = app.packageName,
+                                    selected = selected == choice,
+                                    onSelect = { onUpdate { it.copy(fileManager = choice) } },
+                                    leading = { FileManagerIcon(app) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item { SectionHeader(R.string.settings_info_card) }
+            item {
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(
+                        text = stringResource(R.string.preview),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    AppInfoCard(apk = rememberSampleApk(), settings = card)
+                    LayoutPicker(card.layout) { layout -> updateCard { it.copy(layout = layout) } }
+                }
+            }
+            items(cardToggles, key = { it.title }) { toggle ->
+                SwitchRow(
+                    title = stringResource(toggle.title),
+                    subtitle = toggle.subtitle?.let { stringResource(it) },
+                    checked = toggle.get(card),
+                    onCheckedChange = { checked -> updateCard { toggle.set(it, checked) } },
+                )
+            }
+            item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+}
+
+private class CardToggle(
+    @StringRes val title: Int,
+    @StringRes val subtitle: Int?,
+    val get: (InfoCardSettings) -> Boolean,
+    val set: (InfoCardSettings, Boolean) -> InfoCardSettings,
+)
+
+private val cardToggles = listOf(
+    CardToggle(R.string.card_show_icon, null, { it.showIcon }, { s, v -> s.copy(showIcon = v) }),
+    CardToggle(R.string.card_show_status, R.string.card_show_status_summary, { it.showInstallStatus }, { s, v -> s.copy(showInstallStatus = v) }),
+    CardToggle(R.string.label_file_name, null, { it.showFileName }, { s, v -> s.copy(showFileName = v) }),
+    CardToggle(R.string.label_size, null, { it.showSize }, { s, v -> s.copy(showSize = v) }),
+    CardToggle(R.string.label_package, null, { it.showPackageName }, { s, v -> s.copy(showPackageName = v) }),
+    CardToggle(R.string.card_show_version, null, { it.showVersion }, { s, v -> s.copy(showVersion = v) }),
+    CardToggle(R.string.label_sdk, R.string.card_show_sdk_summary, { it.showSdk }, { s, v -> s.copy(showSdk = v) }),
+    CardToggle(R.string.card_show_permissions, null, { it.showPermissions }, { s, v -> s.copy(showPermissions = v) }),
+)
+
+@Composable
+private fun SectionHeader(@StringRes title: Int) {
+    Text(
+        text = stringResource(title),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun RadioRow(
+    title: String,
+    subtitle: String?,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    leading: (@Composable () -> Unit)? = null,
+) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = if (subtitle != null) { { Text(subtitle) } } else null,
+        leadingContent = leading,
+        trailingContent = { RadioButton(selected = selected, onClick = null) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
+    )
+}
+
+@Composable
+private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = if (subtitle != null) { { Text(subtitle) } } else null,
+        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+    )
+}
+
+@Composable
+private fun FileManagerIcon(app: FileManagerApp) {
+    val image = remember(app.icon) { app.icon?.asImageBitmap() }
+    if (image != null) {
+        Image(image, contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
+    } else {
+        Icon(painterResource(R.drawable.ic_folder), contentDescription = null, modifier = Modifier.size(40.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LayoutPicker(layout: CardLayout, onSelect: (CardLayout) -> Unit) {
+    val options = CardLayout.entries
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, option ->
+            SegmentedButton(
+                selected = layout == option,
+                onClick = { onSelect(option) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+            ) {
+                Text(
+                    stringResource(
+                        when (option) {
+                            CardLayout.Detailed -> R.string.layout_detailed
+                            CardLayout.Compact -> R.string.layout_compact
+                        }
+                    )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberSampleApk(): ApkDetails {
+    val label = stringResource(R.string.sample_app_name)
+    return remember(label) {
+        ApkDetails(
+            uri = Uri.EMPTY,
+            file = File(""),
+            fileName = "example-app-2.1.0.apk",
+            sizeBytes = 18_400_000,
+            label = label,
+            packageName = "com.example.app",
+            versionName = "2.1.0",
+            versionCode = 210,
+            icon = null,
+            minSdk = 26,
+            targetSdk = 36,
+            permissions = listOf(
+                "android.permission.INTERNET",
+                "android.permission.POST_NOTIFICATIONS",
+                "android.permission.CAMERA",
+            ),
+            installed = InstalledVersion("2.0.4", 204),
+        )
+    }
+}
