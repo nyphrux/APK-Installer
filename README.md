@@ -45,3 +45,4 @@ Output: `app/build/outputs/apk/debug/app-debug.apk`. The Gradle wrapper download
 - The app needs `REQUEST_INSTALL_PACKAGES`, and `QUERY_ALL_PACKAGES` to compare the APK with the installed version, list file managers, and open the app after installing. It has no network or storage permissions. It keeps its settings and a cache copy of the selected APK, which it deletes when you pick another file or close the app.
 - The application ID is `com.example.apkinstaller`. Change it before publishing anywhere.
 - Split APKs (`.apks`, `.xapk`) aren't supported.
+- Debug builds are signed with `app/debug.keystore`, which is committed to the repo, so each new build can update the last one. It's a debug key with the standard `android` password; don't use it for a published release. If an older build is installed that was signed with a random CI key, uninstall it once first.
