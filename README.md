@@ -7,7 +7,10 @@ Kotlin, Jetpack Compose, Material 3, single activity. Requires Android 8.0 (API 
 ## Build
 
 ### On GitHub (no local setup)
-Every push runs `.github/workflows/build.yml`. To get the APK, open the **Actions** tab, select the latest **Build debug APK** run, and download the `app-debug` artifact. GitHub delivers it as a zip that contains `app-debug.apk`. You can also start a build manually with **Run workflow**.
+Every push runs `.github/workflows/build.yml`.
+- **Pushes to `main`** publish a release named **APK-Installer (version)**, for example *APK-Installer 1.2*, using `versionName` from `app/build.gradle.kts`. Open the repository's **Releases** page and download `APK-Installer-<version>.apk`. Pushing again without changing the version replaces that release's APK, so bump `versionName` and `versionCode` for a new release.
+- **Other branches and pull requests** upload the APK as a workflow artifact. Open the **Actions** tab, select the run, and download it. GitHub delivers artifacts as a zip.
+- You can also start a build manually with **Run workflow**.
 
 ### Locally
 You need:
@@ -21,7 +24,7 @@ Output: `app/build/outputs/apk/debug/app-debug.apk`. The Gradle wrapper download
 
 ## Install the debug APK on a Pixel
 - **With USB:** turn on Developer options and USB debugging, then run `adb install app/build/outputs/apk/debug/app-debug.apk`.
-- **Without a computer:** download the artifact zip on the phone, extract it, and open `app-debug.apk` in Files. Allow your browser or Files app to install unknown apps when Android asks.
+- **Without a computer:** download `APK-Installer-<version>.apk` from the latest release on the phone and open it. Allow your browser or Files app to install unknown apps when Android asks.
 
 ## Test it
 1. Open **APK installer**. If a card says installs aren't allowed, tap **Open settings** and turn on **Allow from this source**, then go back. The card should disappear.
@@ -30,7 +33,7 @@ Output: `app/build/outputs/apk/debug/app-debug.apk`. The Gradle wrapper download
 4. Tap **Install**. Android shows its confirmation screen. Confirm to see "App installed." Cancel to see "Installation cancelled."
 5. In Files, open an `.apk` with **Open with → APK installer**, or share it to the app. The app should open with that file selected.
 6. Tap the gear icon to open **Settings**:
-   - **File manager:** choose the system file picker, *Ask every time*, or one of the installed file managers. **Choose APK** then opens that app.
+   - **File manager:** choose the system file picker, *Ask every time*, a detected file manager, or **Other app…** for any app. File managers that only browse (such as CX File Explorer) open normally: tap an APK there and choose **APK installer**.
    - **App info card:** switch between *Detailed* and *Compact*, and turn the icon, install status, file name, size, package name, version, API levels, and permissions on or off. The preview updates as you change them.
 7. Install an APK of an app that's already installed. The card should say *Update*, *Same version installed*, or *Downgrade*, and the install button should say **Update** for a newer version.
 8. Switch between light and dark theme, and change the wallpaper. On Android 12 and later, the colors follow the wallpaper.
@@ -45,4 +48,4 @@ Output: `app/build/outputs/apk/debug/app-debug.apk`. The Gradle wrapper download
 - The app needs `REQUEST_INSTALL_PACKAGES`, and `QUERY_ALL_PACKAGES` to compare the APK with the installed version, list file managers, and open the app after installing. It has no network or storage permissions. It keeps its settings and a cache copy of the selected APK, which it deletes when you pick another file or close the app.
 - The application ID is `com.example.apkinstaller`. Change it before publishing anywhere.
 - Split APKs (`.apks`, `.xapk`) aren't supported.
-- Debug builds are signed with `app/debug.keystore`, which is committed to the repo, so each new build can update the last one. It's a debug key with the standard `android` password; don't use it for a published release. If an older build is installed that was signed with a random CI key, uninstall it once first.
+- Debug builds are signed with `app/debug.keystore`, which is committed to the repo, so each new build can update the last one. It's a debug key with the standard `android` password, so it's fine for sideloading but anyone could sign an update with it. Use a private key before publishing to an app store. If an older build is installed that was signed with a random CI key, uninstall it once first.
