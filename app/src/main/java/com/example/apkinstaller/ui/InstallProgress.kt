@@ -2,6 +2,7 @@ package com.example.apkinstaller.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -83,62 +84,72 @@ fun InstallProgress(apk: ApkDetails, phase: Phase, modifier: Modifier = Modifier
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(vertical = 24.dp),
+            .padding(vertical = Dimens.SectionGap),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(Dimens.SectionGap),
     ) {
-        IconWithRing(apk, stage, progress)
+        EnterAnimated(0) { IconWithRing(apk, stage, progress) }
 
-        Text(
-            text = apk.label,
-            style = MaterialTheme.typography.headlineSmall,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(max = 360.dp),
-        )
-
-        AnimatedContent(
-            targetState = stage,
-            transitionSpec = {
-                (fadeIn(tween(250, delayMillis = 80)) + slideInVertically(tween(250, delayMillis = 80)) { it / 3 })
-                    .togetherWith(fadeOut(tween(120)) + slideOutVertically(tween(120)) { -it / 3 })
-            },
-            label = "stage",
-        ) { current ->
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.widthIn(max = 360.dp),
-            ) {
+        // The app's name and the current stage read as one block.
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            EnterAnimated(1) {
                 Text(
-                    text = stringResource(current.title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (current == Stage.Failure) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    text = apk.label,
+                    style = MaterialTheme.typography.headlineSmall,
                     textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(max = 360.dp),
                 )
-                val detail = when (current) {
-                    Stage.Preparing -> null
-                    Stage.Confirming -> stringResource(R.string.stage_confirming_detail)
-                    Stage.Installing -> stringResource(R.string.stage_installing_detail)
-                    Stage.Success -> stringResource(
-                        R.string.stage_success_detail,
-                        apk.versionName ?: apk.versionCode.toString(),
-                    )
-                    Stage.Failure -> (phase as? Phase.Finished)?.message?.resolve()
-                }
-                if (current == Stage.Preparing) {
-                    // Updates in place: only a change of stage animates.
+            }
+
+            AnimatedContent(
+                targetState = stage,
+                transitionSpec = {
+                    (fadeIn(tween(250, delayMillis = 80)) +
+                        slideInVertically(spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow)) { it / 2 })
+                        .togetherWith(fadeOut(tween(120)) + slideOutVertically(tween(120)) { -it / 3 })
+                        .using(SizeTransform(clip = false))
+                },
+                label = "stage",
+            ) { current ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.widthIn(max = 360.dp),
+                ) {
                     Text(
-                        text = stringResource(R.string.percent, ((progress ?: 0f) * 100).toInt()),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else if (detail != null) {
-                    Text(
-                        text = detail,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = stringResource(current.title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (current == Stage.Failure) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
                     )
+                    val detail = when (current) {
+                        Stage.Preparing -> null
+                        Stage.Confirming -> stringResource(R.string.stage_confirming_detail)
+                        Stage.Installing -> stringResource(R.string.stage_installing_detail)
+                        Stage.Success -> stringResource(
+                            R.string.stage_success_detail,
+                            apk.versionName ?: apk.versionCode.toString(),
+                        )
+                        Stage.Failure -> (phase as? Phase.Finished)?.message?.resolve()
+                    }
+                    if (current == Stage.Preparing) {
+                        // Updates in place: only a change of stage animates.
+                        Text(
+                            text = stringResource(R.string.percent, ((progress ?: 0f) * 100).toInt()),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else if (detail != null) {
+                        Text(
+                            text = detail,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         }

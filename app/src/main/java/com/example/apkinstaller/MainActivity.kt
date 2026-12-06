@@ -15,9 +15,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -26,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.IntOffset
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -111,9 +116,15 @@ class MainActivity : ComponentActivity() {
                 AnimatedContent(
                     targetState = showSettings,
                     transitionSpec = {
-                        val direction = if (targetState) 1 else -1
-                        (slideInHorizontally(tween(320)) { width -> direction * width / 4 } + fadeIn(tween(320)))
-                            .togetherWith(slideOutHorizontally(tween(320)) { width -> -direction * width / 4 } + fadeOut(tween(200)))
+                        // Settings slides in over the main screen, which shrinks back slightly behind it.
+                        val slide = spring<IntOffset>(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)
+                        if (targetState) {
+                            (slideInHorizontally(slide) { width -> width / 3 } + fadeIn(tween(250)))
+                                .togetherWith(scaleOut(tween(300), targetScale = 0.94f) + fadeOut(tween(250)))
+                        } else {
+                            (scaleIn(tween(300), initialScale = 0.94f) + fadeIn(tween(250)))
+                                .togetherWith(slideOutHorizontally(slide) { width -> width / 3 } + fadeOut(tween(200)))
+                        }
                     },
                     label = "screen",
                 ) { settingsVisible ->

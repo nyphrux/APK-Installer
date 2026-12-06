@@ -4,20 +4,25 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +31,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -33,8 +39,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,14 +50,20 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
@@ -65,7 +78,7 @@ import com.example.apkinstaller.UiMessage
 import com.example.apkinstaller.UiState
 import com.example.apkinstaller.installStatus
 
-/** The main screen's content, chosen from the state. */
+/** The main screen's content, chosen from the state, in the order a user moves through it. */
 private enum class Content { Empty, Reading, Details, Install }
 
 private val UiState.content: Content
@@ -95,34 +108,38 @@ fun InstallerScreen(
         topBar = {
             LargeTopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
-                actions = {
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings))
-                    }
-                },
+                actions = { SettingsButton(onOpenSettings) },
                 scrollBehavior = scrollBehavior,
             )
         },
         bottomBar = { BottomActions(state, onChooseApk, onInstall, onCancel, onDismissResult, onOpenApp) },
     ) { innerPadding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = Dimens.ScreenPadding),
         ) {
             AnimatedVisibility(
                 visible = !state.canInstallPackages,
-                enter = fadeIn() + expandVertically(),
+                enter = fadeIn() + expandVertically(spring(stiffness = Spring.StiffnessMediumLow)),
                 exit = fadeOut() + shrinkVertically(),
             ) {
-                PermissionCard(onOpenInstallSettings)
+                PermissionCard(onOpenInstallSettings, Modifier.padding(bottom = Dimens.ItemGap))
             }
             AnimatedContent(
                 targetState = state.content,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 transitionSpec = {
-                    (fadeIn(tween(300, delayMillis = 90)) + scaleIn(tween(300, delayMillis = 90), initialScale = 0.94f))
-                        .togetherWith(fadeOut(tween(90)))
-                        .using(SizeTransform(clip = false))
+                    // Moving forward slides content up; going back slides it down.
+                    val forward = targetState.ordinal >= initialState.ordinal
+                    val enter = fadeIn(tween(320, delayMillis = 80)) +
+                        slideInVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) { height ->
+                            if (forward) height / 8 else -height / 8
+                        } +
+                        scaleIn(tween(320, delayMillis = 80), initialScale = 0.96f)
+                    val exit = fadeOut(tween(120)) + scaleOut(tween(160), targetScale = 0.98f)
+                    enter.togetherWith(exit).using(SizeTransform(clip = false))
                 },
                 label = "content",
             ) { content ->
@@ -134,17 +151,22 @@ fun InstallerScreen(
                             modifier = Modifier.align(Alignment.Center),
                         )
                         Content.Details -> Column(
-                            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(top = 4.dp, bottom = Dimens.SectionGap),
+                            verticalArrangement = Arrangement.spacedBy(Dimens.ItemGap),
                         ) {
                             AnimatedVisibility(
                                 visible = state.message != null,
-                                enter = fadeIn() + expandVertically(),
+                                enter = fadeIn() + expandVertically(spring(stiffness = Spring.StiffnessMediumLow)),
                                 exit = fadeOut() + shrinkVertically(),
                             ) {
                                 state.message?.let { MessageCard(it) }
                             }
-                            state.apk?.let { AppInfoCard(it, cardSettings) }
+                            state.apk?.let {
+                                EnterAnimated(index = 1, distance = 32.dp) { AppInfoCard(it, cardSettings) }
+                            }
                         }
                         Content.Install -> state.apk?.let { apk ->
                             InstallProgress(
@@ -160,34 +182,98 @@ fun InstallerScreen(
     }
 }
 
+/** The gear button; the gear turns a little each time it's tapped. */
+@Composable
+private fun SettingsButton(onClick: () -> Unit) {
+    var turns by remember { mutableFloatStateOf(0f) }
+    val rotation by animateFloatAsState(
+        targetValue = turns * 120f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessLow),
+        label = "gear",
+    )
+    IconButton(onClick = {
+        turns += 1f
+        onClick()
+    }) {
+        Icon(
+            painter = painterResource(R.drawable.ic_settings),
+            contentDescription = stringResource(R.string.settings),
+            modifier = Modifier.graphicsLayer { rotationZ = rotation },
+        )
+    }
+}
+
 @Composable
 private fun EmptyState(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "float")
-    val offset by transition.animateFloat(
-        initialValue = -6f,
-        targetValue = 6f,
-        animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "offset",
+    val transition = rememberInfiniteTransition(label = "empty")
+    val float by transition.animateFloat(
+        initialValue = -5f,
+        targetValue = 5f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "float",
     )
+    // Two rings that spread out from the icon, half a cycle apart.
+    val ripple by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing)),
+        label = "ripple",
+    )
+    val colors = MaterialTheme.colorScheme
+
     Column(
         modifier = modifier.padding(24.dp).widthIn(max = 360.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_apk),
-            contentDescription = stringResource(R.string.apk_icon_description),
-            modifier = Modifier
-                .size(72.dp)
-                .graphicsLayer { translationY = offset * density },
-            tint = MaterialTheme.colorScheme.primary,
-        )
-        Text(
-            text = stringResource(R.string.empty_state),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
+        EnterAnimated(0) {
+            Box(Modifier.size(176.dp), contentAlignment = Alignment.Center) {
+                for (offset in listOf(0f, 0.5f)) {
+                    Box(
+                        Modifier
+                            .size(112.dp)
+                            .graphicsLayer {
+                                val t = (ripple + offset) % 1f
+                                scaleX = 1f + t * 0.55f
+                                scaleY = 1f + t * 0.55f
+                                alpha = (1f - t) * 0.5f
+                            }
+                            .clip(CircleShape)
+                            .background(colors.primaryContainer)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(112.dp)
+                        .graphicsLayer { translationY = float * density }
+                        .clip(CircleShape)
+                        .background(colors.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_apk),
+                        contentDescription = stringResource(R.string.apk_icon_description),
+                        modifier = Modifier.size(56.dp),
+                        tint = colors.onPrimaryContainer,
+                    )
+                }
+            }
+        }
+        EnterAnimated(1) {
+            Text(
+                text = stringResource(R.string.empty_title),
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center,
+            )
+        }
+        EnterAnimated(2) {
+            Text(
+                text = stringResource(R.string.empty_state),
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -198,31 +284,34 @@ private fun ReadingState(progress: Float?, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(stringResource(R.string.reading_apk), style = MaterialTheme.typography.titleMedium)
+        AppIcon(icon = null, size = 72.dp)
+        Text(stringResource(R.string.reading_apk), style = MaterialTheme.typography.titleLarge)
+        val barModifier = Modifier.fillMaxWidth().height(8.dp)
         if (progress != null) {
-            val animated by animateFloatAsState(progress, label = "reading")
-            LinearProgressIndicator(progress = { animated }, modifier = Modifier.fillMaxWidth())
+            val animated by animateFloatAsState(progress, spring(stiffness = Spring.StiffnessLow), label = "reading")
+            LinearProgressIndicator(progress = { animated }, modifier = barModifier, strokeCap = StrokeCap.Round)
             Text(
                 text = stringResource(R.string.percent, (progress * 100).toInt()),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            LinearProgressIndicator(modifier = barModifier, strokeCap = StrokeCap.Round)
         }
     }
 }
 
 @Composable
-private fun PermissionCard(onOpenSettings: () -> Unit) {
+private fun PermissionCard(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(Dimens.CardCorner),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.padding(Dimens.CardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.permission_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.permission_body), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = onOpenSettings, modifier = Modifier.align(Alignment.End)) {
+            TextButton(onClick = onOpenSettings, modifier = Modifier.align(Alignment.End)) {
                 Text(stringResource(R.string.permission_button))
             }
         }
@@ -232,23 +321,31 @@ private fun PermissionCard(onOpenSettings: () -> Unit) {
 @Composable
 private fun MessageCard(message: UiMessage) {
     val colors = MaterialTheme.colorScheme
+    val container = if (message.isError) colors.errorContainer else colors.secondaryContainer
+    val accent = if (message.isError) colors.error else colors.secondary
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (message.isError) colors.errorContainer else colors.secondaryContainer,
-        ),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = container),
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painter = painterResource(if (message.isError) R.drawable.ic_error else R.drawable.ic_check_circle),
-                contentDescription = stringResource(
-                    if (message.isError) R.string.error_icon_description else R.string.success_icon_description
-                ),
-            )
+            Box(
+                modifier = Modifier.size(36.dp).clip(CircleShape).background(accent.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(if (message.isError) R.drawable.ic_error else R.drawable.ic_check_circle),
+                    contentDescription = stringResource(
+                        if (message.isError) R.string.error_icon_description else R.string.success_icon_description
+                    ),
+                    tint = accent,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             Text(text = message.resolve(), style = MaterialTheme.typography.bodyLarge)
         }
     }
@@ -278,57 +375,64 @@ private fun BottomActions(
         state.apk == null -> Actions.Choose
         else -> Actions.ChooseOrInstall
     }
-    AnimatedContent(
-        targetState = actions,
-        modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-            .padding(16.dp),
-        transitionSpec = {
-            (fadeIn(tween(220, delayMillis = 60)) + slideInVertically(tween(220, delayMillis = 60)) { it / 2 })
-                .togetherWith(fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 2 })
-        },
-        label = "actions",
-    ) { current ->
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            when (current) {
-                Actions.Choose, Actions.Busy -> Button(
-                    onClick = onChooseApk,
-                    enabled = current == Actions.Choose,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(painterResource(R.drawable.ic_folder), contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.choose_apk), modifier = Modifier.padding(start = 8.dp))
-                }
-                Actions.ChooseOrInstall -> {
-                    OutlinedButton(onClick = onChooseApk, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.choose_another))
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(topStart = Dimens.CardCorner, topEnd = Dimens.CardCorner),
+    ) {
+        AnimatedContent(
+            targetState = actions,
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .padding(horizontal = Dimens.ScreenPadding, vertical = Dimens.ScreenPadding),
+            transitionSpec = {
+                (fadeIn(tween(220, delayMillis = 60)) +
+                    slideInVertically(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)) { it / 2 })
+                    .togetherWith(fadeOut(tween(120)) + slideOutVertically(tween(120)) { -it / 3 })
+                    .using(SizeTransform(clip = false))
+            },
+            label = "actions",
+        ) { current ->
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.ItemGap)) {
+                when (current) {
+                    Actions.Choose, Actions.Busy -> BouncyButton(
+                        onClick = onChooseApk,
+                        enabled = current == Actions.Choose,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_folder), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text(stringResource(R.string.choose_apk), modifier = Modifier.padding(start = 10.dp))
                     }
-                    Button(onClick = onInstall, enabled = state.canInstallPackages, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(installLabel(state)))
-                    }
-                }
-                Actions.Cancel -> OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
-                    Icon(painterResource(R.drawable.ic_close), contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.cancel), modifier = Modifier.padding(start = 8.dp))
-                }
-                Actions.SuccessResult -> {
-                    val canOpen = (phase as? Phase.Finished)?.canOpen == true
-                    OutlinedButton(onClick = onDismissResult, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.done))
-                    }
-                    if (canOpen) {
-                        Button(onClick = onOpenApp, modifier = Modifier.weight(1f)) {
-                            Text(stringResource(R.string.open_app))
+                    Actions.ChooseOrInstall -> {
+                        BouncyButton(onClick = onChooseApk, outlined = true, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.choose_another))
+                        }
+                        BouncyButton(onClick = onInstall, enabled = state.canInstallPackages, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(installLabel(state)))
                         }
                     }
-                }
-                Actions.FailureResult -> {
-                    OutlinedButton(onClick = onDismissResult, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.back))
+                    Actions.Cancel -> BouncyButton(onClick = onCancel, outlined = true, modifier = Modifier.weight(1f)) {
+                        Icon(painterResource(R.drawable.ic_close), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text(stringResource(R.string.cancel), modifier = Modifier.padding(start = 10.dp))
                     }
-                    Button(onClick = onInstall, enabled = state.canInstallPackages, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.try_again))
+                    Actions.SuccessResult -> {
+                        val canOpen = (phase as? Phase.Finished)?.canOpen == true
+                        BouncyButton(onClick = onDismissResult, outlined = true, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.done))
+                        }
+                        if (canOpen) {
+                            BouncyButton(onClick = onOpenApp, modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.open_app))
+                            }
+                        }
+                    }
+                    Actions.FailureResult -> {
+                        BouncyButton(onClick = onDismissResult, outlined = true, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.back))
+                        }
+                        BouncyButton(onClick = onInstall, enabled = state.canInstallPackages, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.try_again))
+                        }
                     }
                 }
             }

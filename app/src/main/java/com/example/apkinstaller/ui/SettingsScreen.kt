@@ -1,26 +1,20 @@
 package com.example.apkinstaller.ui
 
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -42,26 +36,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.graphics.drawable.toBitmap
-import android.graphics.Bitmap
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import com.example.apkinstaller.ApkDetails
 import com.example.apkinstaller.AppSettings
+import com.example.apkinstaller.BuildConfig
 import com.example.apkinstaller.CardLayout
 import com.example.apkinstaller.FileManagerApp
 import com.example.apkinstaller.FileManagerChoice
 import com.example.apkinstaller.InfoCardSettings
 import com.example.apkinstaller.InstalledVersion
 import com.example.apkinstaller.R
-import android.net.Uri
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -110,105 +103,147 @@ fun SettingsScreen(
             )
         },
     ) { innerPadding ->
-        LazyColumn(Modifier.fillMaxSize().padding(innerPadding)) {
-            item { SectionHeader(R.string.settings_file_manager) }
-            item {
-                Text(
-                    text = stringResource(R.string.settings_file_manager_summary),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
-                )
-            }
-            item {
-                Column(Modifier.selectableGroup()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Dimens.ScreenPadding)
+                .padding(top = 8.dp, bottom = Dimens.SectionGap),
+            verticalArrangement = Arrangement.spacedBy(Dimens.SectionGap + 8.dp),
+        ) {
+            SettingsGroup(
+                title = stringResource(R.string.settings_file_manager),
+                icon = R.drawable.ic_folder,
+                summary = stringResource(R.string.settings_file_manager_summary),
+                enterIndex = 0,
+            ) {
+                row { shape ->
                     RadioRow(
+                        shape = shape,
                         title = stringResource(R.string.file_manager_system),
                         subtitle = stringResource(R.string.file_manager_system_summary),
                         selected = selected == FileManagerChoice.SystemPicker,
                         onSelect = { onUpdate { it.copy(fileManager = FileManagerChoice.SystemPicker) } },
                     )
+                }
+                row { shape ->
                     RadioRow(
+                        shape = shape,
                         title = stringResource(R.string.file_manager_ask),
                         subtitle = stringResource(R.string.file_manager_ask_summary),
                         selected = selected == FileManagerChoice.AskEveryTime,
                         onSelect = { onUpdate { it.copy(fileManager = FileManagerChoice.AskEveryTime) } },
                     )
                 }
-            }
-            item {
-                AnimatedContent(
-                    targetState = fileManagers,
-                    transitionSpec = { fadeIn().togetherWith(fadeOut()) },
-                    contentKey = { it == null },
-                    label = "fileManagers",
-                ) { apps ->
-                    when {
-                        apps == null -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(32.dp))
-                        }
-                        apps.isEmpty() && customChoice == null -> Text(
-                            text = stringResource(R.string.file_manager_none_found),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp),
+                when {
+                    fileManagers == null -> row { shape ->
+                        SettingRow(
+                            title = stringResource(R.string.file_manager_searching),
+                            subtitle = null,
+                            shape = shape,
+                            leading = { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp) },
                         )
-                        else -> Column(Modifier.selectableGroup()) {
-                            apps.forEach { app ->
-                                RadioRow(
-                                    title = app.label,
-                                    subtitle = browseHint(app),
-                                    selected = app.choice.isSameApp(selected),
-                                    onSelect = { onUpdate { it.copy(fileManager = app.choice) } },
-                                    leading = { FileManagerIcon(app.icon) },
-                                )
-                            }
+                    }
+                    fileManagers.isEmpty() && customChoice == null -> row { shape ->
+                        SettingRow(
+                            title = stringResource(R.string.file_manager_none_found),
+                            subtitle = null,
+                            shape = shape,
+                        )
+                    }
+                    else -> fileManagers.forEach { app ->
+                        row { shape ->
+                            RadioRow(
+                                shape = shape,
+                                title = app.label,
+                                subtitle = browseHint(app),
+                                selected = app.choice.isSameApp(selected),
+                                onSelect = { onUpdate { it.copy(fileManager = app.choice) } },
+                                leading = { FileManagerIcon(app.icon) },
+                            )
                         }
                     }
                 }
-            }
-            if (customChoice != null) {
-                item {
-                    RadioRow(
-                        title = customChoice.label.ifEmpty { customChoice.packageName },
-                        subtitle = stringResource(R.string.file_manager_browse_summary),
-                        selected = true,
-                        onSelect = {},
-                        leading = { FileManagerIcon(rememberAppIcon(customChoice.packageName)) },
+                if (customChoice != null) {
+                    row { shape ->
+                        RadioRow(
+                            shape = shape,
+                            title = customChoice.label.ifEmpty { customChoice.packageName },
+                            subtitle = stringResource(R.string.file_manager_browse_summary),
+                            selected = true,
+                            onSelect = {},
+                            leading = { FileManagerIcon(rememberAppIcon(customChoice.packageName)) },
+                        )
+                    }
+                }
+                row { shape ->
+                    SettingRow(
+                        title = stringResource(R.string.file_manager_other),
+                        subtitle = stringResource(R.string.file_manager_other_summary),
+                        shape = shape,
+                        modifier = Modifier.clickable(role = Role.Button) { showAllApps = true },
+                        trailing = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_chevron_right),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
                     )
                 }
-            }
-            item {
-                SettingRow(
-                    title = stringResource(R.string.file_manager_other),
-                    subtitle = stringResource(R.string.file_manager_other_summary),
-                    leading = { FileManagerIcon(null) },
-                    trailing = {},
-                    modifier = Modifier.clickable(role = Role.Button) { showAllApps = true },
-                )
             }
 
-            item { SectionHeader(R.string.settings_info_card) }
-            item {
-                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(
-                        text = stringResource(R.string.preview),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    AppInfoCard(apk = rememberSampleApk(), settings = card)
-                    LayoutPicker(card.layout) { layout -> updateCard { it.copy(layout = layout) } }
+            SettingsGroup(
+                title = stringResource(R.string.settings_info_card),
+                icon = R.drawable.ic_apk,
+                summary = stringResource(R.string.settings_info_card_summary),
+                enterIndex = 4,
+            ) {
+                row { shape ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .background(groupRowColor())
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.preview),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        AppInfoCard(apk = rememberSampleApk(), settings = card, elevated = true)
+                        LayoutPicker(card.layout) { layout -> updateCard { it.copy(layout = layout) } }
+                    }
+                }
+                cardToggles.forEach { toggle ->
+                    row { shape ->
+                        SwitchRow(
+                            shape = shape,
+                            title = stringResource(toggle.title),
+                            subtitle = toggle.subtitle?.let { stringResource(it) },
+                            checked = toggle.get(card),
+                            onCheckedChange = { checked -> updateCard { toggle.set(it, checked) } },
+                        )
+                    }
                 }
             }
-            items(cardToggles, key = { it.title }) { toggle ->
-                SwitchRow(
-                    title = stringResource(toggle.title),
-                    subtitle = toggle.subtitle?.let { stringResource(it) },
-                    checked = toggle.get(card),
-                    onCheckedChange = { checked -> updateCard { toggle.set(it, checked) } },
-                )
+
+            SettingsGroup(
+                title = stringResource(R.string.settings_about),
+                icon = R.drawable.ic_info,
+                enterIndex = 8,
+            ) {
+                row { shape ->
+                    SettingRow(
+                        title = stringResource(R.string.app_name),
+                        subtitle = stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
+                        shape = shape,
+                    )
+                }
             }
-            item { Spacer(Modifier.height(16.dp)) }
         }
     }
 }
@@ -232,17 +267,8 @@ private val cardToggles = listOf(
 )
 
 @Composable
-private fun SectionHeader(@StringRes title: Int) {
-    Text(
-        text = stringResource(title),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
-    )
-}
-
-@Composable
 private fun RadioRow(
+    shape: Shape,
     title: String,
     subtitle: String?,
     selected: Boolean,
@@ -252,6 +278,8 @@ private fun RadioRow(
     SettingRow(
         title = title,
         subtitle = subtitle,
+        shape = shape,
+        highlighted = selected,
         leading = leading,
         trailing = { RadioButton(selected = selected, onClick = null) },
         modifier = Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
@@ -259,44 +287,14 @@ private fun RadioRow(
 }
 
 @Composable
-private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun SwitchRow(shape: Shape, title: String, subtitle: String?, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     SettingRow(
         title = title,
         subtitle = subtitle,
+        shape = shape,
         trailing = { Switch(checked = checked, onCheckedChange = null) },
         modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
     )
-}
-
-@Composable
-private fun SettingRow(
-    title: String,
-    subtitle: String?,
-    trailing: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-    leading: (@Composable () -> Unit)? = null,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        leading?.invoke()
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        trailing()
-    }
 }
 
 @Composable

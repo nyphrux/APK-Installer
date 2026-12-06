@@ -6,7 +6,13 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
@@ -22,7 +28,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.annotation.StringRes
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -84,13 +92,24 @@ fun AppIcon(icon: Bitmap?, size: Dp, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun AppInfoCard(apk: ApkDetails, settings: InfoCardSettings, modifier: Modifier = Modifier) {
-    Card(modifier = modifier.fillMaxWidth().animateContentSize(spring(stiffness = 400f))) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+fun AppInfoCard(
+    apk: ApkDetails,
+    settings: InfoCardSettings,
+    modifier: Modifier = Modifier,
+    /** Use a lighter container, for when the card sits on a tinted background. */
+    elevated: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    Card(
+        modifier = modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow)),
+        shape = RoundedCornerShape(Dimens.CardCorner),
+        colors = CardDefaults.cardColors(containerColor = if (elevated) colors.surface else colors.surfaceContainerLow),
+    ) {
+        Column(Modifier.padding(Dimens.CardPadding), verticalArrangement = Arrangement.spacedBy(Dimens.CardPadding)) {
             Header(apk, settings)
             when (settings.layout) {
                 CardLayout.Compact -> CompactSummary(apk, settings)
-                CardLayout.Detailed -> DetailedRows(apk, settings)
+                CardLayout.Detailed -> DetailGrid(apk, settings)
             }
             AnimatedVisibility(
                 visible = settings.showPermissions,
@@ -105,13 +124,24 @@ fun AppInfoCard(apk: ApkDetails, settings: InfoCardSettings, modifier: Modifier 
 
 @Composable
 private fun Header(apk: ApkDetails, settings: InfoCardSettings) {
+    val compact = settings.layout == CardLayout.Compact
+    val iconSize by animateDpAsState(if (compact) 48.dp else 64.dp, label = "iconSize")
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        AnimatedVisibility(visible = settings.showIcon) {
-            AppIcon(apk.icon, size = if (settings.layout == CardLayout.Compact) 48.dp else 56.dp)
+        AnimatedVisibility(
+            visible = settings.showIcon,
+            enter = fadeIn() + scaleIn(initialScale = 0.6f) + expandHorizontally(),
+            exit = fadeOut() + scaleOut(targetScale = 0.6f) + shrinkHorizontally(),
+        ) {
+            AppIcon(apk.icon, size = iconSize)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(apk.label, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (settings.showPackageName && settings.layout == CardLayout.Compact) {
+            Text(
+                text = apk.label,
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            AnimatedVisibility(visible = settings.showPackageName) {
                 Text(
                     text = apk.packageName,
                     style = MaterialTheme.typography.bodySmall,
@@ -121,14 +151,14 @@ private fun Header(apk: ApkDetails, settings: InfoCardSettings) {
                 )
             }
             AnimatedVisibility(visible = settings.showInstallStatus) {
-                StatusChip(apk)
+                StatusChip(apk, Modifier.padding(top = 4.dp))
             }
         }
     }
 }
 
 @Composable
-private fun StatusChip(apk: ApkDetails) {
+private fun StatusChip(apk: ApkDetails, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val status = apk.installStatus
     val (container, content) = when (status) {
@@ -145,10 +175,10 @@ private fun StatusChip(apk: ApkDetails) {
         InstallStatus.Reinstall -> stringResource(R.string.status_reinstall)
         InstallStatus.Downgrade -> stringResource(R.string.status_downgrade, installed.orEmpty(), available)
     }
-    Surface(color = container, contentColor = content, shape = CircleShape) {
+    Surface(color = container, contentColor = content, shape = CircleShape, modifier = modifier) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
         )
     }
@@ -165,53 +195,82 @@ private fun CompactSummary(apk: ApkDetails, settings: InfoCardSettings) {
     }
     if (parts.isNotEmpty()) {
         Text(
-            text = parts.joinToString(" · "),
+            text = parts.joinToString("  ·  "),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
+/** One labelled value in the detail grid. Wide tiles take a whole row. */
+private class Tile(@StringRes val label: Int, val value: String, val wide: Boolean = false)
+
 @Composable
-private fun DetailedRows(apk: ApkDetails, settings: InfoCardSettings) {
+private fun DetailGrid(apk: ApkDetails, settings: InfoCardSettings) {
     val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        HorizontalDivider()
-        AnimatedRow(settings.showFileName, R.string.label_file_name, apk.fileName)
-        AnimatedRow(settings.showSize, R.string.label_size, Formatter.formatShortFileSize(context, apk.sizeBytes))
-        AnimatedRow(settings.showPackageName, R.string.label_package, apk.packageName)
-        AnimatedRow(settings.showVersion, R.string.label_version_name, apk.versionName ?: stringResource(R.string.not_set))
-        AnimatedRow(settings.showVersion, R.string.label_version_code, apk.versionCode.toString())
-        AnimatedRow(settings.showSdk, R.string.label_sdk, sdkRange(apk) ?: stringResource(R.string.not_set))
-        apk.installed?.let { installed ->
-            AnimatedRow(
-                visible = settings.showInstallStatus,
-                label = R.string.label_installed_version,
-                value = stringResource(
-                    R.string.installed_version_value,
-                    installed.versionName ?: stringResource(R.string.not_set),
-                    installed.versionCode,
-                ),
-            )
+    val notSet = stringResource(R.string.not_set)
+    val installedValue = apk.installed?.let {
+        stringResource(R.string.installed_version_value, it.versionName ?: notSet, it.versionCode)
+    }
+    val sdk = sdkRange(apk) ?: notSet
+    val tiles = buildList {
+        if (settings.showSize) add(Tile(R.string.label_size, Formatter.formatShortFileSize(context, apk.sizeBytes)))
+        if (settings.showVersion) {
+            add(Tile(R.string.label_version_name, apk.versionName ?: notSet))
+            add(Tile(R.string.label_version_code, apk.versionCode.toString()))
+        }
+        if (settings.showSdk) add(Tile(R.string.label_sdk, sdk))
+        if (settings.showInstallStatus && installedValue != null) add(Tile(R.string.label_installed_version, installedValue, wide = true))
+        if (settings.showFileName) add(Tile(R.string.label_file_name, apk.fileName, wide = true))
+    }
+    if (tiles.isEmpty()) return
+
+    // Pair narrow tiles side by side; a wide tile, or a narrow one left alone, takes a full row.
+    val rows = buildList<List<Tile>> {
+        var pending: Tile? = null
+        for (tile in tiles) {
+            val waiting = pending
+            when {
+                tile.wide -> {
+                    if (waiting != null) add(listOf(waiting))
+                    pending = null
+                    add(listOf(tile))
+                }
+                waiting == null -> pending = tile
+                else -> {
+                    add(listOf(waiting, tile))
+                    pending = null
+                }
+            }
+        }
+        pending?.let { add(listOf(it)) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEachIndexed { index, row ->
+            EnterAnimated(index, distance = 12.dp) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { tile -> DetailTile(tile, Modifier.weight(1f)) }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun AnimatedRow(visible: Boolean, label: Int, value: String) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn() + expandVertically(),
-        exit = fadeOut() + shrinkVertically(),
+private fun DetailTile(tile: Tile, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column {
-            Text(
-                text = stringResource(label),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(value, style = MaterialTheme.typography.bodyLarge)
-        }
+        Text(
+            text = stringResource(tile.label),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(tile.value, style = MaterialTheme.typography.bodyLarge)
     }
 }
 

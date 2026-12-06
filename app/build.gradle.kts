@@ -14,8 +14,8 @@ android {
         applicationId = "com.example.apkinstaller"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     // A fixed debug key, so every build (local or CI) can update the previous one.
@@ -40,6 +40,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
