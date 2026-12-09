@@ -183,4 +183,20 @@
     <string name="queue_status_failed">Failed</string>
     <string name="queue_status_cancelled">Cancelled</string>
     <string name="queue_status_duplicate">Duplicate · skipped</string>
+    <!-- Split APK bundles -->
+    <string name="error_unsupported_bundle">This bundle has no APKs that can be read. Encrypted APKM files aren\'t supported.</string>
+    <string name="label_format">Format</string>
+    <string name="compact_split">Split APK</string>
+    <plurals name="bundle_description">
+        <item quantity="one">Split APK (%1$s) · %2$d file</item>
+        <item quantity="other">Split APK (%1$s) · %2$d files</item>
+    </plurals>
+
+    <!-- Signature check and installed app -->
+    <string name="signature_mismatch_title">Signed with a different key</string>
+    <string name="signature_mismatch_body">The installed version was signed by someone else, so Android won\'t update it with this APK. Uninstall it first to install this one. Uninstalling deletes the app\'s data.</string>
+    <string name="queue_status_signature">Signature mismatch</string>
+    <string name="uninstall">Uninstall</string>
+    <string name="uninstall_installed">Uninstall installed version</string>
+    <string name="open_installed">Open app</string>
 </resources>

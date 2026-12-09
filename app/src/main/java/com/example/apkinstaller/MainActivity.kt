@@ -170,6 +170,8 @@ class MainActivity : ComponentActivity() {
                             onSkipCurrent = viewModel::skipCurrent,
                             onStopQueue = viewModel::stopQueue,
                             onClearQueue = viewModel::clearQueue,
+                            onOpenPackage = { pkg -> viewModel.launchIntent(pkg)?.let { runCatching { startActivity(it) } } },
+                            onUninstall = { pkg -> runCatching { startActivity(viewModel.uninstallIntent(pkg)) } },
                             onCancel = viewModel::cancelInstall,
                             onDismissResult = viewModel::dismissResult,
                             onOpenApp = {
@@ -218,6 +220,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshInstallPermission()
+        viewModel.refreshInstalled()
     }
 }
 

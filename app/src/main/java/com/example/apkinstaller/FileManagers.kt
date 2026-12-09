@@ -11,8 +11,15 @@ import androidx.core.graphics.drawable.toBitmap
 
 const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 
-// Some file managers report APKs as generic binary files.
-private val APK_MIME_TYPES = arrayOf(APK_MIME_TYPE, "application/octet-stream")
+// Some file managers report APKs as generic binary files. Split APK bundles are zip files.
+private val APK_MIME_TYPES = arrayOf(
+    APK_MIME_TYPE,
+    "application/octet-stream",
+    "application/zip",
+    "application/x-zip-compressed",
+    "application/vnd.apkm",
+    "application/xapk-package-archive",
+)
 
 /** An installed app that can be used to choose an APK. */
 data class FileManagerApp(
@@ -38,7 +45,8 @@ object FileManagers {
 
     /** Asks a file manager to pick APKs and return them. Apps that don't support picking several return one. */
     fun pickIntent(choice: FileManagerChoice.App): Intent = Intent(Intent.ACTION_GET_CONTENT)
-        .setType(APK_MIME_TYPE)
+        .setType("*/*")
+        .putExtra(Intent.EXTRA_MIME_TYPES, APK_MIME_TYPES)
         .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         .setClassName(choice.packageName, choice.activityName)
 

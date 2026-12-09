@@ -82,6 +82,7 @@ import com.example.apkinstaller.R
 import com.example.apkinstaller.UiMessage
 import com.example.apkinstaller.UiState
 import com.example.apkinstaller.installStatus
+import com.example.apkinstaller.signatureMismatch
 
 /** The main screen's content, chosen from the state, in the order a user moves through it. */
 private enum class Content { Empty, Reading, Details, Queue, Install }
@@ -109,6 +110,8 @@ fun InstallerScreen(
     onSkipCurrent: () -> Unit,
     onStopQueue: () -> Unit,
     onClearQueue: () -> Unit,
+    onOpenPackage: (String) -> Unit,
+    onUninstall: (String) -> Unit,
     onCancel: () -> Unit,
     onDismissResult: () -> Unit,
     onOpenApp: () -> Unit,
@@ -207,8 +210,21 @@ fun InstallerScreen(
                             ) {
                                 state.message?.let { MessageCard(it) }
                             }
-                            state.apk?.let {
-                                EnterAnimated(index = 1, distance = 32.dp) { AppInfoCard(it, cardSettings) }
+                            state.apk?.let { apk ->
+                                EnterAnimated(index = 1, distance = 32.dp) { AppInfoCard(apk, cardSettings) }
+                                if (apk.signatureMismatch) {
+                                    EnterAnimated(index = 2, distance = 32.dp) {
+                                        SignatureWarning(onUninstall = { onUninstall(apk.packageName) })
+                                    }
+                                } else if (apk.installed != null) {
+                                    EnterAnimated(index = 2, distance = 32.dp) {
+                                        InstalledAppActions(
+                                            canOpen = apk.installed.canLaunch,
+                                            onOpen = { onOpenPackage(apk.packageName) },
+                                            onUninstall = { onUninstall(apk.packageName) },
+                                        )
+                                    }
+                                }
                             }
                         }
                         Content.Queue -> InstallQueue(
@@ -216,6 +232,8 @@ fun InstallerScreen(
                             run = state.queueRun,
                             onRemove = onRemoveFromQueue,
                             onRetry = onRetry,
+                            onOpenPackage = onOpenPackage,
+                            onUninstall = onUninstall,
                         )
                         Content.Install -> state.apk?.let { apk ->
                             InstallProgress(
@@ -371,6 +389,45 @@ private fun MessageCard(message: UiMessage) {
 
 @Composable
 fun UiMessage.resolve(): String = if (arg != null) stringResource(text, arg) else stringResource(text)
+
+/** The installed app is signed with a different key, so this APK can't update it. */
+@Composable
+private fun SignatureWarning(onUninstall: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(Dimens.CardCorner),
+        colors = CardDefaults.cardColors(containerColor = colors.errorContainer, contentColor = colors.onErrorContainer),
+    ) {
+        Column(Modifier.padding(Dimens.CardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_error), contentDescription = stringResource(R.string.error_icon_description))
+                Text(stringResource(R.string.signature_mismatch_title), style = MaterialTheme.typography.titleMedium)
+            }
+            Text(stringResource(R.string.signature_mismatch_body), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = onUninstall, modifier = Modifier.align(Alignment.End)) {
+                Text(stringResource(R.string.uninstall_installed))
+            }
+        }
+    }
+}
+
+/** Open and Uninstall for the version already on the device. */
+@Composable
+private fun InstalledAppActions(canOpen: Boolean, onOpen: () -> Unit, onUninstall: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.ItemGap)) {
+        if (canOpen) {
+            BouncyButton(onClick = onOpen, outlined = true, modifier = Modifier.weight(1f)) {
+                Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(stringResource(R.string.open_installed), modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+        BouncyButton(onClick = onUninstall, outlined = true, modifier = Modifier.weight(1f)) {
+            Icon(painterResource(R.drawable.ic_delete), contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(stringResource(R.string.uninstall), modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
 
 @Composable
 private fun ConfirmInstallDialog(state: UiState, onConfirm: () -> Unit, onDismiss: () -> Unit) {

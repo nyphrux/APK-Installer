@@ -191,6 +191,7 @@ private fun CompactSummary(apk: ApkDetails, settings: InfoCardSettings) {
         if (settings.showVersion) add(stringResource(R.string.compact_version, apk.versionName ?: apk.versionCode.toString()))
         if (settings.showSize) add(Formatter.formatShortFileSize(context, apk.sizeBytes))
         if (settings.showSdk) sdkRange(apk)?.let { add(it) }
+        if (apk.bundleFormat != null) add(stringResource(R.string.compact_split))
         if (settings.showFileName) add(apk.fileName)
     }
     if (parts.isNotEmpty()) {
@@ -221,6 +222,7 @@ private fun DetailGrid(apk: ApkDetails, settings: InfoCardSettings) {
         }
         if (settings.showSdk) add(Tile(R.string.label_sdk, sdk))
         if (settings.showInstallStatus && installedValue != null) add(Tile(R.string.label_installed_version, installedValue, wide = true))
+        bundleDescription(apk)?.let { add(Tile(R.string.label_format, it, wide = true)) }
         if (settings.showFileName) add(Tile(R.string.label_file_name, apk.fileName, wide = true))
     }
     if (tiles.isEmpty()) return
@@ -272,6 +274,14 @@ private fun DetailTile(tile: Tile, modifier: Modifier = Modifier) {
         )
         Text(tile.value, style = MaterialTheme.typography.bodyLarge)
     }
+}
+
+/** "Split APK (APKS) · 6 files", or null for a plain APK. */
+@Composable
+fun bundleDescription(apk: ApkDetails): String? {
+    val format = apk.bundleFormat ?: return null
+    val parts = apk.splits.size + 1
+    return pluralStringResource(R.plurals.bundle_description, parts, format.name.uppercase(), parts)
 }
 
 @Composable

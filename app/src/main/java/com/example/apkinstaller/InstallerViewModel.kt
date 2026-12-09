@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import androidx.annotation.StringRes
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -146,6 +147,8 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
                 installer.readDetails(uri) { progress ->
                     _uiState.update { if (it.phase is Phase.Reading) it.copy(phase = Phase.Reading(progress)) else it }
                 }
+            } catch (e: UnsupportedBundleException) {
+                return@launch finish(UiMessage(R.string.error_unsupported_bundle, isError = true))
             } catch (e: IOException) {
                 return@launch finish(UiMessage(R.string.error_unreadable, isError = true))
             } catch (e: SecurityException) {
@@ -206,6 +209,30 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
     fun launchIntentForInstalledApp(): Intent? =
         _uiState.value.apk?.let { installer.launchIntent(it.packageName) }
 
+    fun launchIntent(packageName: String): Intent? = installer.launchIntent(packageName)
+
+    /** Android's uninstall screen for [packageName]. */
+    fun uninstallIntent(packageName: String): Intent = Intent(Intent.ACTION_DELETE, "package:$packageName".toUri())
+
+    /** Re-reads which apps are installed, for when the user comes back from uninstalling or Android settings. */
+    fun refreshInstalled() {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val packages = (listOfNotNull(state.apk) + state.queue.mapNotNull { it.apk }).map { it.packageName }.toSet()
+            if (packages.isEmpty()) return@launch
+            val installed = withContext(Dispatchers.IO) { packages.associateWith { installer.installedVersion(it) } }
+            _uiState.update { current ->
+                current.copy(
+                    apk = current.apk?.let { apk -> apk.copy(installed = installed[apk.packageName]) },
+                    queue = current.queue.map { item ->
+                        val apk = item.apk ?: return@map item
+                        item.copy(apk = apk.copy(installed = installed[apk.packageName]))
+                    },
+                )
+            }
+        }
+    }
+
     // Queue
 
     private fun addToQueue(uris: List<Uri>) {
@@ -216,11 +243,17 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             // One file at a time, so large files don't all copy at once.
             for (item in added) {
+                var error = UiMessage(R.string.error_invalid_apk, isError = true)
                 val details = try {
                     installer.readDetails(item.uri) {}
+                } catch (e: UnsupportedBundleException) {
+                    error = UiMessage(R.string.error_unsupported_bundle, isError = true)
+                    null
                 } catch (e: IOException) {
+                    error = UiMessage(R.string.error_unreadable, isError = true)
                     null
                 } catch (e: SecurityException) {
+                    error = UiMessage(R.string.error_unreadable, isError = true)
                     null
                 }
                 val stillQueued = _uiState.value.queue.any { it.id == item.id }
@@ -230,7 +263,7 @@ class InstallerViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 updateItem(item.id) {
                     when {
-                        details == null -> it.copy(status = QueueStatus.Failed, error = UiMessage(R.string.error_invalid_apk, isError = true))
+                        details == null -> it.copy(status = QueueStatus.Failed, error = error)
                         isDuplicate(details.packageName, item.id) -> it.copy(apk = details, status = QueueStatus.Duplicate)
                         else -> it.copy(apk = details, status = QueueStatus.Ready)
                     }

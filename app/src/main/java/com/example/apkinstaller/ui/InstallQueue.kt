@@ -30,6 +30,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -48,6 +49,7 @@ import com.example.apkinstaller.QueueRun
 import com.example.apkinstaller.QueueStatus
 import com.example.apkinstaller.R
 import com.example.apkinstaller.installStatus
+import com.example.apkinstaller.signatureMismatch
 
 /** The list of APKs chosen together, with each one's status. */
 @Composable
@@ -56,6 +58,8 @@ fun InstallQueue(
     run: QueueRun?,
     onRemove: (Long) -> Unit,
     onRetry: (Long) -> Unit,
+    onOpenPackage: (String) -> Unit,
+    onUninstall: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -65,7 +69,7 @@ fun InstallQueue(
     ) {
         item(key = "header") { QueueHeader(queue, run) }
         items(queue, key = { it.id }) { item ->
-            QueueCard(item, onRemove, onRetry, Modifier.animateItem())
+            QueueCard(item, onRemove, onRetry, onOpenPackage, onUninstall, Modifier.animateItem())
         }
     }
 }
@@ -102,7 +106,14 @@ private fun QueueHeader(queue: List<QueueItem>, run: QueueRun?) {
 }
 
 @Composable
-private fun QueueCard(item: QueueItem, onRemove: (Long) -> Unit, onRetry: (Long) -> Unit, modifier: Modifier = Modifier) {
+private fun QueueCard(
+    item: QueueItem,
+    onRemove: (Long) -> Unit,
+    onRetry: (Long) -> Unit,
+    onOpenPackage: (String) -> Unit,
+    onUninstall: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val apk = item.apk
     val active = item.status == QueueStatus.Installing || item.status == QueueStatus.AwaitingConfirmation
@@ -125,9 +136,10 @@ private fun QueueCard(item: QueueItem, onRemove: (Long) -> Unit, onRetry: (Long)
                     )
                     if (apk != null) {
                         Text(
-                            text = listOf(
+                            text = listOfNotNull(
                                 stringResource(R.string.compact_version, apk.versionName ?: apk.versionCode.toString()),
                                 Formatter.formatShortFileSize(context, apk.sizeBytes),
+                                apk.bundleFormat?.let { stringResource(R.string.compact_split) },
                             ).joinToString("  ·  "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -160,6 +172,26 @@ private fun QueueCard(item: QueueItem, onRemove: (Long) -> Unit, onRetry: (Long)
             item.error?.let { error ->
                 Text(error.resolve(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
+            val installed = apk?.installed
+            if (apk != null && installed != null && !active &&
+                (item.status == QueueStatus.Installed || apk.signatureMismatch)
+            ) {
+                if (apk.signatureMismatch) {
+                    Text(
+                        stringResource(R.string.signature_mismatch_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (installed.canLaunch && !apk.signatureMismatch) {
+                        TextButton(onClick = { onOpenPackage(apk.packageName) }) { Text(stringResource(R.string.open_installed)) }
+                    }
+                    TextButton(onClick = { onUninstall(apk.packageName) }) {
+                        Text(stringResource(if (apk.signatureMismatch) R.string.uninstall_installed else R.string.uninstall))
+                    }
+                }
+            }
         }
     }
 }
@@ -169,7 +201,9 @@ private fun QueueChip(item: QueueItem, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val (text, container, content) = when (item.status) {
         QueueStatus.Reading -> Triple(stringResource(R.string.queue_status_reading), colors.surfaceVariant, colors.onSurfaceVariant)
-        QueueStatus.Ready -> when (item.apk?.installStatus) {
+        QueueStatus.Ready -> if (item.apk?.signatureMismatch == true) {
+            Triple(stringResource(R.string.queue_status_signature), colors.errorContainer, colors.onErrorContainer)
+        } else when (item.apk?.installStatus) {
             InstallStatus.Update -> Triple(stringResource(R.string.update), colors.tertiaryContainer, colors.onTertiaryContainer)
             InstallStatus.Reinstall -> Triple(stringResource(R.string.queue_status_reinstall), colors.secondaryContainer, colors.onSecondaryContainer)
             InstallStatus.Downgrade -> Triple(stringResource(R.string.queue_status_downgrade), colors.errorContainer, colors.onErrorContainer)
