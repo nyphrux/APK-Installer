@@ -42,6 +42,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,7 +59,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,22 +70,25 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.apkinstaller.InfoCardSettings
 import com.example.apkinstaller.InstallStatus
 import com.example.apkinstaller.Phase
+import com.example.apkinstaller.QueueStatus
 import com.example.apkinstaller.R
 import com.example.apkinstaller.UiMessage
 import com.example.apkinstaller.UiState
 import com.example.apkinstaller.installStatus
 
 /** The main screen's content, chosen from the state, in the order a user moves through it. */
-private enum class Content { Empty, Reading, Details, Install }
+private enum class Content { Empty, Reading, Details, Queue, Install }
 
 private val UiState.content: Content
     get() = when {
+        queue.isNotEmpty() -> Content.Queue
         phase is Phase.Installing || phase is Phase.Finished -> Content.Install
         phase is Phase.Reading -> Content.Reading
         apk != null || message != null -> Content.Details
@@ -94,8 +100,15 @@ private val UiState.content: Content
 fun InstallerScreen(
     state: UiState,
     cardSettings: InfoCardSettings,
+    confirmBeforeInstall: Boolean,
     onChooseApk: () -> Unit,
     onInstall: () -> Unit,
+    onInstallAll: () -> Unit,
+    onRemoveFromQueue: (Long) -> Unit,
+    onRetry: (Long) -> Unit,
+    onSkipCurrent: () -> Unit,
+    onStopQueue: () -> Unit,
+    onClearQueue: () -> Unit,
     onCancel: () -> Unit,
     onDismissResult: () -> Unit,
     onOpenApp: () -> Unit,
@@ -103,6 +116,23 @@ fun InstallerScreen(
     onOpenInstallSettings: () -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val isQueue = state.queue.isNotEmpty()
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    val startInstall = if (isQueue) onInstallAll else onInstall
+    fun requestInstall() {
+        if (confirmBeforeInstall) confirming = true else startInstall()
+    }
+    if (confirming) {
+        ConfirmInstallDialog(
+            state = state,
+            onConfirm = {
+                confirming = false
+                startInstall()
+            },
+            onDismiss = { confirming = false },
+        )
+    }
+
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
@@ -112,7 +142,20 @@ fun InstallerScreen(
                 scrollBehavior = scrollBehavior,
             )
         },
-        bottomBar = { BottomActions(state, onChooseApk, onInstall, onCancel, onDismissResult, onOpenApp) },
+        bottomBar = {
+            BottomActions(
+                state = state,
+                onChooseApk = onChooseApk,
+                onInstall = ::requestInstall,
+                onRetry = onInstall,
+                onCancel = onCancel,
+                onDismissResult = onDismissResult,
+                onOpenApp = onOpenApp,
+                onSkipCurrent = onSkipCurrent,
+                onStopQueue = onStopQueue,
+                onClearQueue = onClearQueue,
+            )
+        },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -168,6 +211,12 @@ fun InstallerScreen(
                                 EnterAnimated(index = 1, distance = 32.dp) { AppInfoCard(it, cardSettings) }
                             }
                         }
+                        Content.Queue -> InstallQueue(
+                            queue = state.queue,
+                            run = state.queueRun,
+                            onRemove = onRemoveFromQueue,
+                            onRetry = onRetry,
+                        )
                         Content.Install -> state.apk?.let { apk ->
                             InstallProgress(
                                 apk = apk,
@@ -323,20 +372,44 @@ private fun MessageCard(message: UiMessage) {
 @Composable
 fun UiMessage.resolve(): String = if (arg != null) stringResource(text, arg) else stringResource(text)
 
+@Composable
+private fun ConfirmInstallDialog(state: UiState, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val apk = state.apk
+    val title = if (state.queue.isNotEmpty() || apk == null) {
+        pluralStringResource(R.plurals.confirm_install_many, state.readyCount, state.readyCount)
+    } else {
+        stringResource(R.string.confirm_install_one, apk.label)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(painterResource(R.drawable.ic_apk), contentDescription = null) },
+        title = { Text(title) },
+        text = { Text(stringResource(R.string.confirm_install_body)) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.install)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
 /** Which buttons the bottom bar shows. */
-private enum class Actions { Choose, ChooseOrInstall, Cancel, SuccessResult, FailureResult, Busy }
+private enum class Actions { Choose, ChooseOrInstall, Cancel, SuccessResult, FailureResult, Busy, QueueIdle, QueueRunning }
 
 @Composable
 private fun BottomActions(
     state: UiState,
     onChooseApk: () -> Unit,
     onInstall: () -> Unit,
+    onRetry: () -> Unit,
     onCancel: () -> Unit,
     onDismissResult: () -> Unit,
     onOpenApp: () -> Unit,
+    onSkipCurrent: () -> Unit,
+    onStopQueue: () -> Unit,
+    onClearQueue: () -> Unit,
 ) {
     val phase = state.phase
     val actions = when {
+        state.queue.isNotEmpty() && state.queueRun != null -> Actions.QueueRunning
+        state.queue.isNotEmpty() -> Actions.QueueIdle
         phase is Phase.Installing -> Actions.Cancel
         phase is Phase.Finished && phase.success -> Actions.SuccessResult
         phase is Phase.Finished -> Actions.FailureResult
@@ -399,8 +472,40 @@ private fun BottomActions(
                         BouncyButton(onClick = onDismissResult, outlined = true, modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.back))
                         }
-                        BouncyButton(onClick = onInstall, enabled = state.canInstallPackages, modifier = Modifier.weight(1f)) {
+                        BouncyButton(onClick = onRetry, enabled = state.canInstallPackages, modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.try_again))
+                        }
+                    }
+                    Actions.QueueIdle -> {
+                        BouncyButton(onClick = onChooseApk, outlined = true, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.queue_add))
+                        }
+                        val ready = state.readyCount
+                        val reading = state.queue.any { it.status == QueueStatus.Reading }
+                        if (ready > 0 || reading) {
+                            BouncyButton(
+                                onClick = onInstall,
+                                enabled = ready > 0 && state.canInstallPackages,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    if (ready > 0) stringResource(R.string.queue_install_all, ready)
+                                    else stringResource(R.string.install)
+                                )
+                            }
+                        } else {
+                            BouncyButton(onClick = onClearQueue, modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.done))
+                            }
+                        }
+                    }
+                    Actions.QueueRunning -> {
+                        BouncyButton(onClick = onSkipCurrent, outlined = true, modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.queue_skip))
+                        }
+                        BouncyButton(onClick = onStopQueue, outlined = true, modifier = Modifier.weight(1f)) {
+                            Icon(painterResource(R.drawable.ic_close), contentDescription = null, modifier = Modifier.size(20.dp))
+                            Text(stringResource(R.string.queue_stop), modifier = Modifier.padding(start = 10.dp))
                         }
                     }
                 }

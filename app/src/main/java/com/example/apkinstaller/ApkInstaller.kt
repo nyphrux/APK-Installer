@@ -151,14 +151,18 @@ class ApkInstaller(private val context: Context) {
 
     fun launchIntent(packageName: String): Intent? = packageManager.getLaunchIntentForPackage(packageName)
 
-    suspend fun install(apk: ApkDetails, onStep: (InstallStep) -> Unit): InstallResult {
+    /**
+     * Installs [apk]. With [skipUpdatePrompt] on Android 12+, Android may skip its confirmation for
+     * an update to an app this installer installed; it still asks in every other case.
+     */
+    suspend fun install(apk: ApkDetails, skipUpdatePrompt: Boolean = false, onStep: (InstallStep) -> Unit): InstallResult {
         var sessionId: Int? = null
         try {
             onStep(InstallStep.Preparing(0f))
             sessionId = withContext(Dispatchers.IO) {
                 // The system can clear the cache while the app is in the background.
                 if (!apk.file.exists()) copyToFile(apk.uri, apk.file) {}
-                writeSession(apk.file) { onStep(InstallStep.Preparing(it)) }
+                writeSession(apk.file, skipUpdatePrompt) { onStep(InstallStep.Preparing(it)) }
             }
             return commitAndAwait(sessionId, onStep)
         } catch (e: CancellationException) {
@@ -167,9 +171,13 @@ class ApkInstaller(private val context: Context) {
         }
     }
 
-    private suspend fun writeSession(file: File, onProgress: (Float) -> Unit): Int {
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-            .apply { setSize(file.length()) }
+    private suspend fun writeSession(file: File, skipUpdatePrompt: Boolean, onProgress: (Float) -> Unit): Int {
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setSize(file.length())
+            if (skipUpdatePrompt && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
+        }
         val sessionId = packageInstaller.createSession(params)
         try {
             packageInstaller.openSession(sessionId).use { session ->

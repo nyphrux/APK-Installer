@@ -34,10 +34,13 @@ object FileManagers {
         .addCategory(Intent.CATEGORY_OPENABLE)
         .setType("*/*")
         .putExtra(Intent.EXTRA_MIME_TYPES, APK_MIME_TYPES)
+        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
 
-    /** Asks a file manager to pick an APK and return it. */
-    fun pickIntent(choice: FileManagerChoice.App): Intent =
-        Intent(Intent.ACTION_GET_CONTENT).setType(APK_MIME_TYPE).setClassName(choice.packageName, choice.activityName)
+    /** Asks a file manager to pick APKs and return them. Apps that don't support picking several return one. */
+    fun pickIntent(choice: FileManagerChoice.App): Intent = Intent(Intent.ACTION_GET_CONTENT)
+        .setType(APK_MIME_TYPE)
+        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        .setClassName(choice.packageName, choice.activityName)
 
     /** Opens a file manager so the user can open an APK from it with this app. */
     fun browseIntent(choice: FileManagerChoice.App): Intent = Intent(Intent.ACTION_MAIN)

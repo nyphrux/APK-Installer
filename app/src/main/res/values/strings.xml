@@ -107,4 +107,80 @@
     <string name="card_show_sdk_summary">Minimum and target Android API levels</string>
     <string name="card_show_permissions">Permissions</string>
     <string name="sample_app_name">Example app</string>
+    <!-- Settings tabs -->
+    <string name="tab_appearance">Appearance</string>
+    <string name="tab_files">Files</string>
+    <string name="tab_info_card">Info card</string>
+    <string name="tab_installer">Installer</string>
+    <string name="tab_about">About</string>
+
+    <!-- Appearance -->
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_summary">Light, dark, or the same as your phone</string>
+    <string name="theme_mode">Mode</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_pure_black">Pure black</string>
+    <string name="theme_pure_black_summary">Black backgrounds in dark theme, for OLED screens</string>
+    <string name="settings_colors">Colors</string>
+    <string name="settings_colors_summary">The accent color used across the app</string>
+    <string name="theme_dynamic">Dynamic color</string>
+    <string name="theme_dynamic_summary">Match your wallpaper colors</string>
+    <string name="theme_accent">Accent color</string>
+    <string name="theme_accent_disabled">Turn off dynamic color to choose an accent color.</string>
+    <string name="accent_green">Green</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_purple">Purple</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_pink">Pink</string>
+    <string name="accent_teal">Teal</string>
+
+    <!-- Installer settings -->
+    <string name="settings_installing">Installing</string>
+    <string name="settings_installing_summary">What happens when you tap Install</string>
+    <string name="installer_confirm">Confirm before installing</string>
+    <string name="installer_confirm_summary">Ask before handing the APK to Android</string>
+    <string name="installer_skip_prompt">Skip Android\'s prompt for updates</string>
+    <string name="installer_skip_prompt_summary">Only works for updates to apps installed with APK installer. Android still asks in every other case.</string>
+    <string name="settings_storage">Storage</string>
+    <string name="settings_storage_summary">The copies of APKs the app keeps while installing</string>
+    <string name="installer_delete_cache">Delete copies after installing</string>
+    <string name="installer_delete_cache_summary">Free up space as soon as an install finishes. Try again copies the file again.</string>
+    <string name="about_install_permission">Install unknown apps</string>
+    <string name="about_install_permission_on">Allowed. Tap to change it in Android settings.</string>
+    <string name="about_install_permission_off">Not allowed. Tap to allow it in Android settings.</string>
+
+    <!-- Confirm dialog -->
+    <string name="confirm_install_one">Install %1$s?</string>
+    <plurals name="confirm_install_many">
+        <item quantity="one">Install %1$d app?</item>
+        <item quantity="other">Install %1$d apps?</item>
+    </plurals>
+    <string name="confirm_install_body">Android will show its own confirmation for each app.</string>
+
+    <!-- Install queue -->
+    <plurals name="queue_count">
+        <item quantity="one">%1$d APK</item>
+        <item quantity="other">%1$d APKs</item>
+    </plurals>
+    <plurals name="queue_installed">
+        <item quantity="one">%1$d of %2$d installed</item>
+        <item quantity="other">%1$d of %2$d installed</item>
+    </plurals>
+    <string name="queue_hint">Apps install one at a time. Android may ask you to confirm each one.</string>
+    <string name="queue_progress">Installing %1$d of %2$d</string>
+    <string name="queue_add">Add APKs</string>
+    <string name="queue_install_all">Install all (%1$d)</string>
+    <string name="queue_skip">Skip</string>
+    <string name="queue_stop">Stop</string>
+    <string name="queue_retry">Retry</string>
+    <string name="queue_remove">Remove from list</string>
+    <string name="queue_status_reading">Reading</string>
+    <string name="queue_status_reinstall">Reinstall</string>
+    <string name="queue_status_downgrade">Downgrade</string>
+    <string name="queue_status_confirm">Waiting for confirmation</string>
+    <string name="queue_status_failed">Failed</string>
+    <string name="queue_status_cancelled">Cancelled</string>
+    <string name="queue_status_duplicate">Duplicate · skipped</string>
 </resources>

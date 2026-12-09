@@ -2,6 +2,8 @@
 
 A small Android app that installs APK files through Android's system package installer. Pick an `.apk` file, or open one from a file manager, check its details, and tap **Install**. The install screen shows the app's icon in a progress ring and walks through Prepare → Confirm → Install, then offers to open the app. Android always shows its own confirmation screen, because apps can't install silently.
 
+Choose several APKs at once to install them as a queue, one after another. Settings are split into tabs (**Appearance**, **Files**, **Info card**, **Installer**, **About**), with light, dark and pure black themes, dynamic color, and six accent colors.
+
 Kotlin, Jetpack Compose, Material 3, single activity. Requires Android 8.0 (API 26) or later. Targets API 37.
 
 ## Build
@@ -31,21 +33,31 @@ Output: `app/build/outputs/apk/debug/app-debug.apk`. The Gradle wrapper download
 2. Tap **Choose APK** and pick an APK. The card shows the app name, file name, size, package name, version name, and version code.
 3. Pick a file that isn't an APK, such as one reported as `application/octet-stream`. You should see "This file isn't a valid APK."
 4. Tap **Install**. Android shows its confirmation screen. Confirm to see "App installed." Cancel to see "Installation cancelled."
-5. In Files, open an `.apk` with **Open with → APK installer**, or share it to the app. The app should open with that file selected.
-6. Tap the gear icon to open **Settings**:
-   - **File manager:** choose the system file picker, *Ask every time*, a detected file manager, or **Other app…** for any app. File managers that only browse (such as CX File Explorer) open normally: tap an APK there and choose **APK installer**.
-   - **App info card:** switch between *Detailed* and *Compact*, and turn the icon, install status, file name, size, package name, version, API levels, and permissions on or off. The preview updates as you change them.
-7. Install an APK of an app that's already installed. The card should say *Update*, *Same version installed*, or *Downgrade*, and the install button should say **Update** for a newer version.
-8. Switch between light and dark theme, and change the wallpaper. On Android 12 and later, the colors follow the wallpaper.
+5. In Files, open an `.apk` with **Open with → APK installer**, or share it to the app. The app should open with that file selected. Share two or more APKs at once: they should open as a queue.
+6. **Install several at once:** tap **Choose APK** and select three APKs (long-press to select several in the system picker).
+   - The queue lists each one with its icon, version, size and a chip: *New install*, *Update*, *Reinstall* or *Downgrade*. A second copy of the same app is marked *Duplicate · skipped*.
+   - Remove one with ✕, then tap **Add APKs** to add it back.
+   - Tap **Install all**. The header shows *Installing 1 of 3*, and Android asks to confirm each app in turn.
+   - Cancel the second confirmation. It should be marked *Cancelled* and the third should still install. Tap ↻ on the cancelled one, then **Install all** again to retry it.
+   - If a confirmation closes without a result, tap **Skip** to move on, or **Stop** to end the queue.
+   - Tap **Done** to clear the list.
+7. Tap the gear icon to open **Settings**, and tap the tabs or swipe between them:
+   - **Appearance:** switch between *System*, *Light* and *Dark*. The status bar icons should stay readable in each mode. Turn on **Pure black** in dark mode. Turn off **Dynamic color** (Android 12+) and pick an accent color: the whole app should change at once. Close and reopen the app: it should open in the chosen theme without flashing the other one (Android 12+).
+   - **Files:** choose the system file picker, *Ask every time*, a detected file manager, or **Other app…** for any app. File managers that only browse (such as CX File Explorer) open normally: tap an APK there and choose **APK installer**.
+   - **Info card:** switch between *Detailed* and *Compact*, and turn the icon, install status, file name, size, package name, version, API levels, and permissions on or off. The preview updates as you change them.
+   - **Installer:** turn on **Confirm before installing** and check that a dialog appears before Android's own screen. With **Skip Android's prompt for updates** on (Android 12+), updating an app that APK installer installed should go through without Android's prompt. **Delete copies after installing** frees the cached APK once an install finishes.
+   - **About:** shows the version, whether installing unknown apps is allowed (tap to change it), and links to the repository.
+8. Install an APK of an app that's already installed. The card should say *Update*, *Same version installed*, or *Downgrade*, and the install button should say **Update** for a newer version.
+9. Switch the phone between light and dark theme, and change the wallpaper. With the theme set to *System* and dynamic color on, the app should follow both.
 
 ## What was verified
 - XML resources and the version catalog parse.
-- `./gradlew assembleDebug` succeeds on GitHub Actions with no Kotlin compiler warnings.
-- **Not verified:** the app was not run in an emulator or tested on a physical Pixel.
+- `./gradlew assembleDebug` succeeds on GitHub Actions.
+- **Not verified:** the app was not run in an emulator or tested on a physical Pixel. This includes the multi-APK queue, the theme options and the update prompt skip.
 - Dependency versions were taken from release notes and Maven listings as of December 2026: AGP 9.5.2, Kotlin 2.4.21, Compose BOM 2026.11.01, compileSdk 37.1, targetSdk 37. If the build can't resolve one of them, change it in `gradle/libs.versions.toml`.
 
 ## Notes
-- The app needs `REQUEST_INSTALL_PACKAGES`, and `QUERY_ALL_PACKAGES` to compare the APK with the installed version, list file managers, and open the app after installing. It has no network or storage permissions. It keeps its settings and a cache copy of the selected APK, which it deletes when you pick another file or close the app.
+- The app needs `REQUEST_INSTALL_PACKAGES`, and `QUERY_ALL_PACKAGES` to compare the APK with the installed version, list file managers, and open the app after installing. It has no network or storage permissions. It keeps its settings and cache copies of the selected APKs, which it deletes after installing (unless turned off in settings), when you pick other files, or when you close the app.
 - The application ID is `com.example.apkinstaller`. Change it before publishing anywhere.
 - Split APKs (`.apks`, `.xapk`) aren't supported.
 - Debug builds are signed with `app/debug.keystore`, which is committed to the repo, so each new build can update the last one. It's a debug key with the standard `android` password, so it's fine for sideloading but anyone could sign an update with it. Use a private key before publishing to an app store. If an older build is installed that was signed with a random CI key, uninstall it once first.

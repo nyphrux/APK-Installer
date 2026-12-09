@@ -1,13 +1,17 @@
 package com.example.apkinstaller
 
 import android.app.Activity
+import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -25,6 +29,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +43,7 @@ import com.example.apkinstaller.ui.ChooseFileManagerDialog
 import com.example.apkinstaller.ui.InstallerScreen
 import com.example.apkinstaller.ui.SettingsScreen
 import com.example.apkinstaller.ui.theme.ApkInstallerTheme
+import com.example.apkinstaller.ui.theme.isDark
 
 class MainActivity : ComponentActivity() {
 
@@ -46,18 +52,30 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) intent.apkUri()?.let(viewModel::select)
+        if (savedInstanceState == null) viewModel.open(intent.apkUris())
 
         setContent {
-            ApkInstallerTheme {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val appearance = settings.appearance
+            LaunchedEffect(appearance.themeMode) { applyNightMode(appearance.themeMode) }
+            val dark = appearance.isDark()
+            // Status and navigation bar icons follow the app's theme, not only the system's.
+            DisposableEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark },
+                )
+                onDispose {}
+            }
+
+            ApkInstallerTheme(appearance) {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
-                val settings by viewModel.settings.collectAsStateWithLifecycle()
                 val fileManagers by viewModel.fileManagers.collectAsStateWithLifecycle()
                 val allApps by viewModel.allApps.collectAsStateWithLifecycle()
                 var showSettings by rememberSaveable { mutableStateOf(false) }
 
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-                    if (result.resultCode == Activity.RESULT_OK) result.data?.data?.let(viewModel::select)
+                    if (result.resultCode == Activity.RESULT_OK) viewModel.open(result.data?.pickedUris().orEmpty())
                 }
                 var askForFileManager by rememberSaveable { mutableStateOf(false) }
 
@@ -134,6 +152,8 @@ class MainActivity : ComponentActivity() {
                             fileManagers = fileManagers,
                             allApps = allApps,
                             onLoadAllApps = viewModel::loadAllApps,
+                            canInstallPackages = state.canInstallPackages,
+                            onOpenInstallSettings = { openInstallSettings() },
                             onBack = { showSettings = false },
                             onUpdate = viewModel::updateSettings,
                         )
@@ -141,8 +161,15 @@ class MainActivity : ComponentActivity() {
                         InstallerScreen(
                             state = state,
                             cardSettings = settings.infoCard,
+                            confirmBeforeInstall = settings.installer.confirmBeforeInstall,
                             onChooseApk = { openFileManager(settings.fileManager) },
                             onInstall = viewModel::install,
+                            onInstallAll = viewModel::installAll,
+                            onRemoveFromQueue = viewModel::removeFromQueue,
+                            onRetry = viewModel::retry,
+                            onSkipCurrent = viewModel::skipCurrent,
+                            onStopQueue = viewModel::stopQueue,
+                            onClearQueue = viewModel::clearQueue,
                             onCancel = viewModel::cancelInstall,
                             onDismissResult = viewModel::dismissResult,
                             onOpenApp = {
@@ -151,11 +178,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onOpenSettings = { showSettings = true },
-                            onOpenInstallSettings = {
-                                startActivity(
-                                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:$packageName".toUri())
-                                )
-                            },
+                            onOpenInstallSettings = { openInstallSettings() },
                         )
                     }
                 }
@@ -167,7 +190,29 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.apkUri()?.let(viewModel::select)
+        viewModel.open(intent.apkUris())
+    }
+
+    private fun openInstallSettings() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:$packageName".toUri()))
+        }
+    }
+
+    /**
+     * On Android 12+, also tells the system which theme the app uses, so the splash screen and
+     * window background match it at the next launch instead of flashing the system theme.
+     * The activity handles uiMode changes itself, so this doesn't recreate it.
+     */
+    private fun applyNightMode(mode: ThemeMode) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val uiModeManager = getSystemService(UiModeManager::class.java) ?: return
+        val night = when (mode) {
+            ThemeMode.System -> UiModeManager.MODE_NIGHT_AUTO
+            ThemeMode.Light -> UiModeManager.MODE_NIGHT_NO
+            ThemeMode.Dark -> UiModeManager.MODE_NIGHT_YES
+        }
+        uiModeManager.setApplicationNightMode(night)
     }
 
     override fun onResume() {
@@ -176,8 +221,20 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun Intent.apkUri(): Uri? = when (action) {
-    Intent.ACTION_VIEW -> data
-    Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(this, Intent.EXTRA_STREAM, Uri::class.java)
-    else -> null
+// Defaults that enableEdgeToEdge() uses for 3-button navigation.
+private val LIGHT_SCRIM = Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+private val DARK_SCRIM = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
+
+private fun Intent.apkUris(): List<Uri> = when (action) {
+    Intent.ACTION_VIEW -> listOfNotNull(data)
+    Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(this, Intent.EXTRA_STREAM, Uri::class.java))
+    Intent.ACTION_SEND_MULTIPLE ->
+        IntentCompat.getParcelableArrayListExtra(this, Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterNotNull()
+    else -> emptyList()
+}
+
+/** Files returned by a picker: several in clipData, or one in data. */
+private fun Intent.pickedUris(): List<Uri> {
+    val clip = clipData ?: return listOfNotNull(data)
+    return (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
 }

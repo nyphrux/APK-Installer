@@ -44,9 +44,30 @@ data class InfoCardSettings(
     val showPermissions: Boolean = false,
 )
 
+enum class ThemeMode { System, Light, Dark }
+
+/** Accent colors for when dynamic color is off. [hue] is in degrees. */
+enum class AccentColor(val hue: Float) { Green(140f), Blue(215f), Purple(270f), Orange(28f), Pink(330f), Teal(180f) }
+
+data class AppearanceSettings(
+    val themeMode: ThemeMode = ThemeMode.System,
+    val dynamicColor: Boolean = true,
+    val accent: AccentColor = AccentColor.Green,
+    val pureBlack: Boolean = false,
+)
+
+data class InstallerSettings(
+    val confirmBeforeInstall: Boolean = false,
+    val deleteCacheAfterInstall: Boolean = true,
+    /** Android 12+: update apps this installer installed without the system prompt. */
+    val skipUpdatePrompt: Boolean = false,
+)
+
 data class AppSettings(
     val fileManager: FileManagerChoice = FileManagerChoice.SystemPicker,
     val infoCard: InfoCardSettings = InfoCardSettings(),
+    val appearance: AppearanceSettings = AppearanceSettings(),
+    val installer: InstallerSettings = InstallerSettings(),
 )
 
 class SettingsRepository(context: Context) {
@@ -63,6 +84,8 @@ class SettingsRepository(context: Context) {
 
     private fun load(): AppSettings {
         val defaults = InfoCardSettings()
+        val look = AppearanceSettings()
+        val install = InstallerSettings()
         return AppSettings(
             fileManager = decodeFileManager(prefs.getString(KEY_FILE_MANAGER, null)),
             infoCard = InfoCardSettings(
@@ -76,6 +99,18 @@ class SettingsRepository(context: Context) {
                 showVersion = prefs.getBoolean(KEY_VERSION, defaults.showVersion),
                 showSdk = prefs.getBoolean(KEY_SDK, defaults.showSdk),
                 showPermissions = prefs.getBoolean(KEY_PERMISSIONS, defaults.showPermissions),
+            ),
+            appearance = AppearanceSettings(
+                themeMode = ThemeMode.entries.firstOrNull { it.name == prefs.getString(KEY_THEME_MODE, null) }
+                    ?: look.themeMode,
+                dynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, look.dynamicColor),
+                accent = AccentColor.entries.firstOrNull { it.name == prefs.getString(KEY_ACCENT, null) } ?: look.accent,
+                pureBlack = prefs.getBoolean(KEY_PURE_BLACK, look.pureBlack),
+            ),
+            installer = InstallerSettings(
+                confirmBeforeInstall = prefs.getBoolean(KEY_CONFIRM, install.confirmBeforeInstall),
+                deleteCacheAfterInstall = prefs.getBoolean(KEY_DELETE_CACHE, install.deleteCacheAfterInstall),
+                skipUpdatePrompt = prefs.getBoolean(KEY_SKIP_PROMPT, install.skipUpdatePrompt),
             ),
         )
     }
@@ -94,6 +129,13 @@ class SettingsRepository(context: Context) {
             putBoolean(KEY_VERSION, card.showVersion)
             putBoolean(KEY_SDK, card.showSdk)
             putBoolean(KEY_PERMISSIONS, card.showPermissions)
+            putString(KEY_THEME_MODE, settings.appearance.themeMode.name)
+            putBoolean(KEY_DYNAMIC_COLOR, settings.appearance.dynamicColor)
+            putString(KEY_ACCENT, settings.appearance.accent.name)
+            putBoolean(KEY_PURE_BLACK, settings.appearance.pureBlack)
+            putBoolean(KEY_CONFIRM, settings.installer.confirmBeforeInstall)
+            putBoolean(KEY_DELETE_CACHE, settings.installer.deleteCacheAfterInstall)
+            putBoolean(KEY_SKIP_PROMPT, settings.installer.skipUpdatePrompt)
         }
     }
 
@@ -130,5 +172,12 @@ class SettingsRepository(context: Context) {
         const val KEY_VERSION = "card_version"
         const val KEY_SDK = "card_sdk"
         const val KEY_PERMISSIONS = "card_permissions"
+        const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_DYNAMIC_COLOR = "dynamic_color"
+        const val KEY_ACCENT = "accent"
+        const val KEY_PURE_BLACK = "pure_black"
+        const val KEY_CONFIRM = "confirm_before_install"
+        const val KEY_DELETE_CACHE = "delete_cache_after_install"
+        const val KEY_SKIP_PROMPT = "skip_update_prompt"
     }
 }
